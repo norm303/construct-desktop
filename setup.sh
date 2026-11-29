@@ -15,7 +15,7 @@ echo "==> Python environment"
 
 ./start.sh --ollama-only
 
-echo "==> Pulling models (about 51 GB the first time)"
+echo "==> Pulling models (about 78 GB the first time)"
 for m in $(.venv/bin/python -c 'import json;c=json.load(open("config.json"));print(" ".join([v["name"] for v in c["models"].values()]+[c["embed_model"]]))'); do
   echo "--- $m"
   ollama pull "$m"

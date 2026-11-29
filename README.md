@@ -6,7 +6,7 @@ Ollama, with automatic routing and document search. Tuned for an M3 MacBook with
 ## Start
 
 ```bash
-./setup.sh      # once: installs Ollama + Python deps, pulls ~51 GB of models
+./setup.sh      # once: installs Ollama + Python deps, pulls ~78 GB of models
 ./start.sh      # every time; then open http://127.0.0.1:8800
 ```
 
@@ -21,6 +21,9 @@ Ollama, with automatic routing and document search. Tuned for an M3 MacBook with
 | large     | gpt-oss:20b        | 14 GB  | hardest questions (pick by hand)         |
 | bonsai    | bonsai-2:27b       | 8.3 GB | 27B in 2-bit weights (pick by hand)      |
 | vision    | gemma4:12b         | 7.7 GB | pictures (used when you attach one)      |
+| code-14b  | qwen2.5-coder:14b  | 9.0 GB | bigger code model (pick by hand)         |
+| deepseek  | deepseek-r1:14b    | 9.0 GB | step-by-step reasoning (pick by hand)    |
+| ministral | ministral-3:14b    | 9.1 GB | writing, multilingual (pick by hand)     |
 | embed     | nomic-embed-text   | 0.3 GB | document search                          |
 
 Ollama keeps up to 3 models in memory (`OLLAMA_MAX_LOADED_MODELS`), uses flash attention and

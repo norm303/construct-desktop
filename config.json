@@ -42,12 +42,6 @@
       "auto": false,
       "description": "Bigger code model: harder code, larger refactors"
     },
-    "phi4": {
-      "name": "phi4:14b",
-      "think": false,
-      "auto": false,
-      "description": "Microsoft Phi-4: math, logic and careful writing, answers directly"
-    },
     "deepseek": {
       "name": "deepseek-r1:14b",
       "think": true,
