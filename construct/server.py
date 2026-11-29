@@ -3,9 +3,12 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import platform
 import secrets
 import time
 import uuid
+
+import psutil
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -168,6 +171,30 @@ async def index():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+def system_stats() -> dict:
+    """This Mac's load, for monitoring (the Field Console reads these from /api/status)."""
+    vm = psutil.virtual_memory()
+    disks = []
+    for mount in ("/System/Volumes/Data", "/"):
+        try:
+            u = psutil.disk_usage(mount)
+        except OSError:
+            continue
+        disks.append({"mount": mount, "total_gb": round(u.total / 1e9), "used_pct": round(u.percent)})
+    return {
+        "cpu": round(psutil.cpu_percent(interval=None), 1),   # since the previous call (warmed up at start)
+        "ram": round(vm.percent),
+        "ram_total_gb": round(vm.total / 2**30, 1),
+        "disk": max((d["used_pct"] for d in disks), default=None),
+        "disks": disks,
+        "uptime_s": int(time.time() - psutil.boot_time()),
+        "os": f"macOS {platform.mac_ver()[0]}" if platform.mac_ver()[0] else platform.platform(),
+    }
+
+
+psutil.cpu_percent(interval=None)   # warm-up, so the first real reading isn't 0
+
+
 @app.get("/api/status")
 async def status():
     try:
@@ -184,6 +211,7 @@ async def status():
         "embed_model": {"name": config["embed_model"], "installed": config["embed_model"] in have},
         "installed": [{"name": m["name"], "size": m.get("size")} for m in tags],
         "running": [{"name": m["name"], "vram": m.get("size_vram")} for m in running],
+        **system_stats(),
     }
 
 
