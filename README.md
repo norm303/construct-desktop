@@ -84,9 +84,11 @@ over SSH or `\\server\share` paths.
   on another machine waits for **Approve / Deny / Approve all for this task**.
 - SSH hosts are added in Settings. Passwords are encrypted by the OS keychain; a server's host
   key is remembered on first connect and a changed key is refused.
-- The Mac app talks to `127.0.0.1:8800` with no key. Other computers use
-  `http://<mac-ip>:8800` plus the access key in `data/api_key` (the server listens on the
-  network; everything except `/download` requires that key).
+- The Mac app talks to `127.0.0.1:8800` with no key. Devices on the home network can open the
+  web UI at `http://<mac-ip>:8800` with no key either (the `open_networks` list in
+  `config.json`; empty it to require the key again). Everything else, Tailscale included,
+  needs the access key in `data/api_key`. Everyone on the home network shares the same chats
+  and documents.
 
 Install on Windows: open `http://norms-macbook-air.tail0fd6df.ts.net:8800/download` on the PC (or the
 latest GitHub release) and run the installer.

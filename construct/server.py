@@ -1,6 +1,7 @@
 """Construct: one local endpoint and UI in front of several Ollama models."""
 import asyncio
 import hmac
+import ipaddress
 import json
 import secrets
 import time
@@ -23,20 +24,34 @@ app = FastAPI(title="Construct")
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 # ---------------------------------------------------------------- network access
-# This Mac's own browser (127.0.0.1) needs no key. Anything arriving over the network
-# (the Windows app) must send "Authorization: Bearer <key>". The key lives in data/api_key.
+# This Mac's own browser (127.0.0.1) and devices on the home network ("open_networks" in
+# config.json) need no key. Anything else, Tailscale included, must send
+# "Authorization: Bearer <key>". The key lives in data/api_key.
 KEY_FILE = DATA / "api_key"
 if not KEY_FILE.exists():
     KEY_FILE.write_text(secrets.token_urlsafe(24))
     KEY_FILE.chmod(0o600)
 API_KEY = KEY_FILE.read_text().strip()
 LOCAL = {"127.0.0.1", "::1", "localhost"}
+OPEN_NETS = [ipaddress.ip_network(n) for n in config.get("open_networks", [])]
+
+
+def no_key_needed(host: str | None) -> bool:
+    if not host:
+        return False
+    if host in LOCAL:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip in n for n in OPEN_NETS)
 
 
 @app.middleware("http")
 async def require_key(request: Request, call_next):
     public = request.url.path.startswith("/download")   # installers hold no secrets
-    if request.method != "OPTIONS" and not public and (request.client and request.client.host) not in LOCAL:
+    if request.method != "OPTIONS" and not public and not no_key_needed(request.client and request.client.host):
         sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
         if not hmac.compare_digest(sent, API_KEY):
             return JSONResponse({"detail": "Missing or wrong Construct access key"}, status_code=401)
