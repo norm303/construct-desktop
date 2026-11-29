@@ -9,25 +9,38 @@ name: Release desktop apps
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  TAG: ${{ github.ref_name }}
+
 jobs:
+  # One draft release up front, so the parallel builds don't race to create it.
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Construct $TAG" --generate-notes
+
   build:
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             script: release:win
+            cert: WIN
           - os: macos-latest
             script: release:mac
+            cert: MAC
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,19 +49,35 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
-      - name: Point updates at this repository
-        shell: bash
+      - name: Upload into this repository's draft release
         run: |
           node -e '
             const fs = require("fs"); const p = JSON.parse(fs.readFileSync("package.json"));
             const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
-            p.build.publish = [{ provider: "github", owner, repo, releaseType: "release" }];
+            p.build.publish = [{ provider: "github", owner, repo, releaseType: "draft" }];
             fs.writeFileSync("package.json", JSON.stringify(p, null, 2));'
-      - name: Build and publish
-        run: npm run ${{ matrix.script }}
+      # Signing is optional. Without it: Windows shows a SmartScreen notice on first
+      # install, and macOS builds can't auto-update.
+      - name: Use a signing certificate if one is set up
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional signing. Without these the apps still build:
-          # Windows shows a SmartScreen notice on first install; macOS can't auto-update.
-          CSC_LINK: ${{ matrix.os == 'windows-latest' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ matrix.os == 'windows-latest' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
+          LINK: ${{ matrix.cert == 'WIN' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
+          PASS: ${{ matrix.cert == 'WIN' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$LINK" ]; then
+            echo "CSC_LINK=$LINK" >> "$GITHUB_ENV"; echo "CSC_KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          else
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+          fi
+      - name: Build and upload
+        run: npm run ${{ matrix.script }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the update files are there, then publish
+        run: |
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          echo "$assets"
+          echo "$assets" | grep -qx latest.yml || { echo "::error::latest.yml missing; Windows updates would break"; exit 1; }
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
