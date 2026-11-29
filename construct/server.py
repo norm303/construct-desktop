@@ -1,0 +1,392 @@
+"""Construct: one local endpoint and UI in front of several Ollama models."""
+import asyncio
+import hmac
+import json
+import secrets
+import time
+import uuid
+
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import DATA, ROOT, load_config, rag
+from .ollama import Ollama
+from .router import route
+from .store import Store
+
+config = load_config()
+ollama = Ollama(config["ollama_url"])
+store = Store()
+app = FastAPI(title="Construct")
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+# ---------------------------------------------------------------- network access
+# This Mac's own browser (127.0.0.1) needs no key. Anything arriving over the network
+# (the Windows app) must send "Authorization: Bearer <key>". The key lives in data/api_key.
+KEY_FILE = DATA / "api_key"
+if not KEY_FILE.exists():
+    KEY_FILE.write_text(secrets.token_urlsafe(24))
+    KEY_FILE.chmod(0o600)
+API_KEY = KEY_FILE.read_text().strip()
+LOCAL = {"127.0.0.1", "::1", "localhost"}
+
+
+@app.middleware("http")
+async def require_key(request: Request, call_next):
+    public = request.url.path.startswith("/download")   # installers hold no secrets
+    if request.method != "OPTIONS" and not public and (request.client and request.client.host) not in LOCAL:
+        sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(sent, API_KEY):
+            return JSONResponse({"detail": "Missing or wrong Construct access key"}, status_code=401)
+    return await call_next(request)
+
+
+# Added after the key check so it wraps it: preflight requests and 401s still get CORS headers.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
+                   allow_headers=["*"], expose_headers=["X-Construct-Route", "X-Construct-Model"])
+
+SYSTEM = ("You are Construct, a helpful assistant running entirely on the user's own Mac. "
+          "Be direct and accurate. Use Markdown for structure and fenced code blocks for code.")
+
+
+# ---------------------------------------------------------------- helpers
+async def installed() -> set[str]:
+    try:
+        names = {m["name"] for m in await ollama.tags()}
+        return names | {n.removesuffix(":latest") for n in names}
+    except Exception:
+        return set()
+
+
+def vision_route() -> str | None:
+    return next((k for k, v in config["models"].items() if v.get("vision")), None)
+
+
+async def resolve(requested: str, text: str, has_images: bool = False) -> tuple[str, str, bool, str]:
+    """Maps a requested model ('auto', a route key or an Ollama name) to
+    (route_key, ollama_model, think, reason)."""
+    models = config["models"]
+    req = (requested or "auto").removeprefix("construct-")
+    vk = vision_route()
+    if has_images and vk and (req in ("auto", "rag") or not models.get(req, {}).get("vision", req == "custom")):
+        why = "image attached" if req in ("auto", "rag") else f"image attached; {req} can't see images"
+        return vk, models[vk]["name"], models[vk].get("think", False), why
+    if req in ("auto", "rag"):
+        key, why = await route(ollama, config, text, await installed())
+        return key, models[key]["name"], models[key].get("think", False), why
+    if req in models:
+        return req, models[req]["name"], models[req].get("think", False), "chosen"
+    return "custom", requested, False, "chosen"
+
+
+async def build_messages(history: list[dict], question: str, use_docs: bool, doc_ids=None,
+                         keep_images: bool = True):
+    sources = []
+    msgs = [{"role": "system", "content": SYSTEM}]
+    if use_docs:
+        try:
+            sources = await rag.retrieve(ollama, store, config, question, doc_ids)
+        except Exception:
+            sources = []
+        if sources:
+            msgs.append({"role": "system", "content": rag.context_message(sources)})
+    for m in history:
+        if m["role"] in ("user", "assistant"):
+            msg = {"role": m["role"], "content": m["content"]}
+            imgs = m.get("images") or (m.get("meta") or {}).get("images")
+            if imgs and keep_images:
+                msg["images"] = imgs
+            msgs.append(msg)
+    return msgs, sources
+
+
+async def prepare(key: str, model: str) -> dict:
+    """Per-model Ollama options; large 'exclusive' models get memory to themselves."""
+    spec = config["models"].get(key, {})
+    if spec.get("exclusive"):
+        try:
+            await ollama.unload_others(model)
+        except Exception:
+            pass
+    return dict(spec.get("options", {}))
+
+
+def sse(event: dict) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
+async def make_title(cid: str, question: str):
+    try:
+        t = await asyncio.wait_for(ollama.chat(
+            config["models"]["fast"]["name"],
+            [{"role": "user", "content": "Write a 3-6 word title for a chat that starts with this "
+              f"message. Reply with the title only, no quotes.\n\n{question[:500]}"}],
+            options={"temperature": 0.2, "num_predict": 20}), 20)
+        t = t.strip().strip('"').splitlines()[0][:60]
+        if t:
+            store.rename(cid, t)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- UI + app API
+@app.get("/")
+async def index():
+    return FileResponse(ROOT / "static" / "index.html")
+
+
+@app.get("/api/status")
+async def status():
+    try:
+        tags = await ollama.tags()
+        running = await ollama.running()
+        up = True
+    except Exception:
+        tags, running, up = [], [], False
+    have = {m["name"] for m in tags} | {m["name"].removesuffix(":latest") for m in tags}
+    return {
+        "ollama": up,
+        "agent_model": config.get("agent_model", "general"),
+        "routes": {k: {**v, "installed": v["name"] in have} for k, v in config["models"].items()},
+        "embed_model": {"name": config["embed_model"], "installed": config["embed_model"] in have},
+        "installed": [{"name": m["name"], "size": m.get("size")} for m in tags],
+        "running": [{"name": m["name"], "vram": m.get("size_vram")} for m in running],
+    }
+
+
+@app.get("/api/conversations")
+async def conversations():
+    return store.conversations()
+
+
+@app.get("/api/conversations/{cid}")
+async def conversation(cid: str):
+    c = store.conversation(cid)
+    if not c:
+        raise HTTPException(404)
+    return c
+
+
+@app.delete("/api/conversations/{cid}")
+async def delete_conversation(cid: str):
+    store.delete_conversation(cid)
+    return {"ok": True}
+
+
+@app.post("/api/chat")
+async def chat(req: Request):
+    body = await req.json()
+    question = (body.get("message") or "").strip()
+    if not question:
+        raise HTTPException(400, "empty message")
+    cid = body.get("conv_id")
+    first = not cid or not store.conversation(cid)
+    if first:
+        cid = store.new_conversation(question[:50])
+    history = store.conversation(cid)["messages"]
+    images = [i.split(",", 1)[-1] for i in body.get("images") or []][:4]
+    store.add_message(cid, "user", question, {"images": images} if images else None)
+
+    async def gen():
+        try:
+            # In Auto, follow-ups about an earlier picture stay with the vision model.
+            past_images = any((m.get("meta") or {}).get("images") for m in history)
+            auto = body.get("model", "auto") in ("auto", "rag")
+            key, model, think, why = await resolve(body.get("model", "auto"), question,
+                                                   bool(images) or (auto and past_images))
+            msgs, sources = await build_messages(
+                history + [{"role": "user", "content": question, "images": images}], question,
+                body.get("use_docs", False), body.get("doc_ids"),
+                keep_images=bool(config["models"].get(key, {}).get("vision")) or key == "custom")
+            yield sse({"type": "meta", "conv_id": cid, "route": key, "model": model, "reason": why,
+                       "sources": [{"doc": s["doc"], "score": round(s["score"], 3),
+                                    "text": s["text"][:300]} for s in sources]})
+            opts = await prepare(key, model)
+            content, thinking, stats, t0 = "", "", {}, time.time()
+            async for ch in ollama.chat_stream(model, msgs, think=think, options=opts):
+                m = ch.get("message", {})
+                if m.get("thinking"):
+                    thinking += m["thinking"]
+                    yield sse({"type": "thinking", "text": m["thinking"]})
+                if m.get("content"):
+                    content += m["content"]
+                    yield sse({"type": "content", "text": m["content"]})
+                if ch.get("done"):
+                    ev = ch.get("eval_count", 0)
+                    dur = ch.get("eval_duration", 0) / 1e9
+                    stats = {"tokens": ev, "tok_per_s": round(ev / dur, 1) if dur else None,
+                             "seconds": round(time.time() - t0, 1)}
+            store.add_message(cid, "assistant", content,
+                              {"route": key, "model": model, "reason": why, "thinking": thinking,
+                               "stats": stats, "sources": [s["doc"] for s in sources]})
+            yield sse({"type": "done", "stats": stats})
+            # Skip the title model after a large one, so it isn't evicted from memory.
+            if first and not config["models"].get(key, {}).get("exclusive"):
+                await make_title(cid, question)
+                yield sse({"type": "title", "conv_id": cid})
+        except Exception as e:
+            yield sse({"type": "error", "error": str(e)})
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/docs")
+async def docs():
+    return store.documents()
+
+
+@app.post("/api/docs")
+async def upload(file: UploadFile):
+    data = await file.read()
+    try:
+        return await rag.ingest(ollama, store, config, file.filename, data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Embedding failed: {e}")
+
+
+@app.delete("/api/docs/{did}")
+async def delete_doc(did: str):
+    store.delete_document(did)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- OpenAI-compatible API
+@app.get("/v1/models")
+async def v1_models():
+    ids = ["construct-auto", "construct-rag"] + [f"construct-{k}" for k in config["models"]]
+    ids += sorted(await installed())
+    return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "construct"}
+                                       for i in dict.fromkeys(ids)]}
+
+
+@app.post("/v1/chat/completions")
+async def v1_chat(req: Request):
+    body = await req.json()
+    raw_msgs = body.get("messages", [])
+
+    def text_of(c):
+        if isinstance(c, list):
+            return "".join(p.get("text", "") for p in c if p.get("type") == "text")
+        return c or ""
+
+    def images_of(c):
+        if not isinstance(c, list):
+            return []
+        urls = [(p.get("image_url") or {}).get("url", "") for p in c if p.get("type") == "image_url"]
+        return [u.split(",", 1)[1] for u in urls if u.startswith("data:")]
+
+    msgs = []
+    for m in raw_msgs:
+        msg = {"role": m["role"], "content": text_of(m.get("content"))}
+        if imgs := images_of(m.get("content")):
+            msg["images"] = imgs
+        msgs.append(msg)
+    last_user = next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")
+    requested = body.get("model", "construct-auto")
+    key, model, think, why = await resolve(requested, last_user, any(m.get("images") for m in msgs))
+    if requested.removeprefix("construct-") == "rag":
+        hits = await rag.retrieve(ollama, store, config, last_user)
+        if hits:
+            msgs.insert(0, {"role": "system", "content": rag.context_message(hits)})
+    if not any(m["role"] == "system" for m in msgs):
+        msgs.insert(0, {"role": "system", "content": SYSTEM})
+
+    opts = await prepare(key, model)
+    opts |= {k2: body[k1] for k1, k2 in (("temperature", "temperature"), ("top_p", "top_p"),
+                                        ("max_tokens", "num_predict"), ("seed", "seed"))
+            if body.get(k1) is not None}
+    rid, created = f"chatcmpl-{uuid.uuid4().hex[:20]}", int(time.time())
+    headers = {"X-Construct-Route": key, "X-Construct-Model": model}
+
+    if not body.get("stream"):
+        content, thinking, usage = "", "", {}
+        async for ch in ollama.chat_stream(model, msgs, think=think, options=opts):
+            m = ch.get("message", {})
+            content += m.get("content", "")
+            thinking += m.get("thinking", "") or ""
+            if ch.get("done"):
+                usage = {"prompt_tokens": ch.get("prompt_eval_count", 0),
+                         "completion_tokens": ch.get("eval_count", 0)}
+                usage["total_tokens"] = sum(usage.values())
+        msg = {"role": "assistant", "content": content}
+        if thinking:
+            msg["reasoning_content"] = thinking
+        return JSONResponse({"id": rid, "object": "chat.completion", "created": created,
+                             "model": model, "choices": [{"index": 0, "message": msg,
+                                                          "finish_reason": "stop"}],
+                             "usage": usage}, headers=headers)
+
+    async def gen():
+        def chunk(delta, finish=None):
+            return "data: " + json.dumps({"id": rid, "object": "chat.completion.chunk",
+                                          "created": created, "model": model,
+                                          "choices": [{"index": 0, "delta": delta,
+                                                       "finish_reason": finish}]}) + "\n\n"
+        yield chunk({"role": "assistant"})
+        async for ch in ollama.chat_stream(model, msgs, think=think, options=opts):
+            m = ch.get("message", {})
+            if m.get("thinking"):
+                yield chunk({"reasoning_content": m["thinking"]})
+            if m.get("content"):
+                yield chunk({"content": m["content"]})
+        yield chunk({}, "stop")
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers=headers)
+
+
+# ---------------------------------------------------------------- agent passthrough
+@app.post("/api/llm")
+async def llm(req: Request):
+    """Ollama-format chat with tool calling, for the desktop agent. Body: {model, messages,
+    tools?, options?}. Streams NDJSON: a {"meta": ...} line, then Ollama's own chunks."""
+    body = await req.json()
+    msgs = body.get("messages", [])
+    last_user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
+    key, model, think, why = await resolve(body.get("model", "auto"), last_user)
+    opts = await prepare(key, model)
+    opts |= body.get("options") or {}
+
+    async def gen():
+        yield json.dumps({"meta": {"route": key, "model": model, "reason": why}}) + "\n"
+        payload = {"model": model, "messages": msgs, "stream": True, "think": think, "options": opts}
+        if body.get("tools"):
+            payload["tools"] = body["tools"]
+        try:
+            async with ollama.http.stream("POST", f"{ollama.base}/api/chat", json=payload) as r:
+                if r.status_code != 200:
+                    yield json.dumps({"error": (await r.aread()).decode(errors="replace")}) + "\n"
+                    return
+                async for line in r.aiter_lines():
+                    if line.strip():
+                        yield line + "\n"
+        except Exception as e:
+            yield json.dumps({"error": str(e)}) + "\n"
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+# ---------------------------------------------------------------- desktop installers
+DIST = ROOT / "desktop" / "dist"
+
+
+@app.get("/download")
+async def downloads():
+    files = sorted(DIST.glob("Construct-Setup-*.exe")) + sorted(DIST.glob("Construct-*.dmg"))
+    links = "".join(f'<li><a href="/download/{f.name}">{f.name}</a> ({f.stat().st_size / 1e6:.0f} MB)</li>' for f in files)
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(f"<!DOCTYPE html><title>Construct downloads</title><body style='font-family:sans-serif;margin:40px'>"
+                        f"<h1>Construct desktop</h1><ul>{links or '<li>No builds yet.</li>'}</ul></body>")
+
+
+@app.get("/download/{name}")
+async def download(name: str):
+    f = DIST / name
+    if "/" in name or not f.is_file() or not (name.endswith(".exe") or name.endswith(".dmg")):
+        raise HTTPException(404)
+    return FileResponse(f, filename=name)

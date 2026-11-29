@@ -1,0 +1,84 @@
+{
+  "name": "construct-desktop",
+  "productName": "Construct",
+  "version": "0.1.0",
+  "description": "Construct desktop: chat with your local models and let the work agent act on this PC and your network.",
+  "main": "main.js",
+  "author": "Construct",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "ui": "node scripts/copy-ui.js",
+    "start": "node scripts/copy-ui.js && electron .",
+    "dist:win": "node scripts/copy-ui.js && electron-builder --win --x64 --publish never",
+    "release:win": "node scripts/copy-ui.js && electron-builder --win --x64 --publish always",
+    "dist:mac": "node scripts/copy-ui.js && electron-builder --mac --arm64 --publish never",
+    "release:mac": "node scripts/copy-ui.js && electron-builder --mac --arm64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9",
+    "ssh2": "^1.16.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "local.construct.desktop",
+    "productName": "Construct",
+    "files": [
+      "main.js",
+      "preload.js",
+      "agent.js",
+      "tools.js",
+      "ui/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Construct-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Construct"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "GITHUB_OWNER",
+        "repo": "construct-desktop",
+        "releaseType": "release"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "artifactName": "Construct-${version}-${arch}.${ext}"
+    }
+  }
+}

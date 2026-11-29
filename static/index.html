@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Construct</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<aside id="sidebar">
+  <div class="brand"><span class="mark">◆</span> Construct</div>
+  <button id="newChat" class="new-chat">＋ New chat</button>
+  <div class="side-label">Recents</div>
+  <nav id="convList"></nav>
+  <div class="side-foot">
+    <button id="openDocs" class="side-btn">📄 Documents <span id="docCount" class="pill"></span></button>
+    <button id="openModels" class="side-btn">⚙︎ Models <span id="statusDot" class="dot"></span></button>
+    <button id="openSettings" class="side-btn" hidden>🔧 Settings</button>
+  </div>
+</aside>
+
+<main>
+  <header>
+    <button id="toggleSide" class="icon-btn" title="Toggle sidebar">☰</button>
+    <div id="modeSwitch" class="mode" hidden><button type="button" data-mode="chat" class="on">Chat</button><button type="button" data-mode="work">Work</button></div>
+    <button id="workFolder" class="folder-chip" type="button" hidden></button>
+    <div class="model-picker">
+      <select id="modelSelect" title="Model"></select>
+    </div>
+    <div id="loaded" class="loaded"></div>
+  </header>
+
+  <div id="updateBar" class="update-bar" hidden></div>
+  <section id="workThread" class="thread" hidden></section>
+  <section id="thread" class="thread">
+    <div id="empty" class="empty">
+      <div class="hello"><span class="mark big">◆</span> What are we building today?</div>
+      <div class="hint">Running locally with several models. <b>Auto</b> picks the right one for each message.</div>
+    </div>
+  </section>
+
+  <footer>
+    <form id="composer">
+      <div id="tray" class="tray" hidden></div>
+      <textarea id="input" rows="1" placeholder="Message Construct… (paste or drop pictures too)" autofocus></textarea>
+      <div class="composer-row">
+        <label class="icon-btn" title="Attach pictures or add documents to search">
+          <input type="file" id="fileInput" multiple hidden>＋
+        </label>
+        <label class="toggle" title="Search your documents for each message">
+          <input type="checkbox" id="useDocs"><span>Use documents</span>
+        </label>
+        <div class="spacer"></div>
+        <button type="submit" id="send" class="send" title="Send (Enter)">↑</button>
+      </div>
+    </form>
+    <div class="disclaimer">Everything stays on this Mac. Models can make mistakes.</div>
+  </footer>
+</main>
+
+<dialog id="docsDlg">
+  <div class="dlg-head"><h2>Documents</h2><button class="icon-btn" data-close>✕</button></div>
+  <p class="muted">Files you add are split into chunks, embedded locally, and searched when “Use documents” is on.</p>
+  <label class="drop" id="drop"><input type="file" id="fileInput2" multiple hidden>
+    Drop files here or click to add <span class="muted">(PDF, DOCX, TXT, MD, code…)</span></label>
+  <ul id="docList" class="list"></ul>
+</dialog>
+
+<dialog id="settingsDlg" class="wide">
+  <div class="dlg-head"><h2>Settings</h2></div>
+  <div id="settingsBody"></div>
+</dialog>
+
+<dialog id="modelsDlg">
+  <div class="dlg-head"><h2>Models</h2><button class="icon-btn" data-close>✕</button></div>
+  <div id="modelsBody"></div>
+</dialog>
+
+<script src="static/markdown.js"></script>
+<script src="static/desktop.js"></script>
+<script src="static/app.js"></script>
+</body>
+</html>

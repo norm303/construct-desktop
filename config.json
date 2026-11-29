@@ -1,0 +1,72 @@
+{
+  "ollama_url": "http://127.0.0.1:11434",
+  "host": "0.0.0.0",
+  "port": 8800,
+  "models": {
+    "fast": {
+      "name": "qwen3:4b-instruct",
+      "think": false,
+      "description": "Quick answers, greetings, short lookups"
+    },
+    "general": {
+      "name": "qwen3:8b",
+      "think": false,
+      "description": "Everyday writing, explaining, summarizing"
+    },
+    "code": {
+      "name": "qwen2.5-coder:7b",
+      "think": false,
+      "description": "Writing, reviewing and debugging code"
+    },
+    "reasoning": {
+      "name": "qwen3:14b",
+      "think": true,
+      "description": "Hard problems: math, logic, planning, analysis"
+    },
+    "large": {
+      "name": "gpt-oss:20b",
+      "think": "medium",
+      "exclusive": true,
+      "auto": false,
+      "options": {
+        "num_ctx": 4096
+      },
+      "description": "Largest model (20B). Loads alone and runs slower; pick it by hand for the hardest questions"
+    },
+    "bonsai": {
+      "name": "bonsai-2:27b",
+      "think": false,
+      "auto": false,
+      "description": "27B model with 2-bit weights (8.3 GB), so a larger model fits fully on the GPU; pick by hand"
+    },
+    "vision": {
+      "name": "gemma4:12b",
+      "think": false,
+      "auto": false,
+      "vision": true,
+      "description": "Reads images; used automatically when you attach a picture"
+    }
+  },
+  "embed_model": "nomic-embed-text",
+  "router": {
+    "default_route": "general",
+    "use_classifier": true,
+    "classifier_route": "fast",
+    "classifier_timeout_s": 6
+  },
+  "rag": {
+    "chunk_chars": 1200,
+    "chunk_overlap": 200,
+    "top_k": 5,
+    "min_score": 0.35
+  },
+  "ollama_env": {
+    "OLLAMA_MAX_LOADED_MODELS": "3",
+    "OLLAMA_NUM_PARALLEL": "2",
+    "OLLAMA_FLASH_ATTENTION": "1",
+    "OLLAMA_KV_CACHE_TYPE": "q8_0",
+    "OLLAMA_KEEP_ALIVE": "30m",
+    "OLLAMA_CONTEXT_LENGTH": "8192"
+  },
+  "agent_model": "general"
+}

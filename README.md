@@ -1,0 +1,104 @@
+# Construct
+
+A local LLM setup with several models: one chat UI and one OpenAI-compatible API in front of
+Ollama, with automatic routing and document search. Tuned for an M3 MacBook with 16 GB.
+
+## Start
+
+```bash
+./setup.sh      # once: installs Ollama + Python deps, pulls ~51 GB of models
+./start.sh      # every time; then open http://127.0.0.1:8800
+```
+
+## Models (edit `config.json` to change)
+
+| Route     | Model              | Size   | Used for                                 |
+|-----------|--------------------|--------|------------------------------------------|
+| fast      | qwen3:4b-instruct  | 2.5 GB | greetings, short questions, routing      |
+| general   | qwen3:8b           | 5.2 GB | everyday writing and explaining          |
+| code      | qwen2.5-coder:7b   | 4.7 GB | code                                     |
+| reasoning | qwen3:14b (thinks) | 9.3 GB | math, logic, planning, analysis          |
+| large     | gpt-oss:20b        | 14 GB  | hardest questions (pick by hand)         |
+| bonsai    | bonsai-2:27b       | 8.3 GB | 27B in 2-bit weights (pick by hand)      |
+| vision    | gemma4:12b         | 7.7 GB | pictures (used when you attach one)      |
+| embed     | nomic-embed-text   | 0.3 GB | document search                          |
+
+Ollama keeps up to 3 models in memory (`OLLAMA_MAX_LOADED_MODELS`), uses flash attention and
+an 8-bit KV cache to fit more, and unloads models after 30 idle minutes. Loading the 14B model
+pushes others out; that's expected on 16 GB.
+
+**Large model** (gpt-oss:20b) is slow on 16 GB (about 1 token/s in testing) and runs alone: choosing one unloads every other model first, and Auto
+never switches to them on its own. They use a 4K context to fit. By default macOS lets the GPU
+use only about 10–11 GB of memory, so part of a large model runs on the CPU and is slower. To
+let the GPU use more (resets on reboot; close other heavy apps first):
+
+```bash
+sudo sysctl iogpu.wired_limit_mb=13312
+```
+
+## Routing
+
+`Auto` checks the message with fast rules (code, multi-step reasoning, small talk). If those
+can't tell, the 4B model classifies it. If the chosen model isn't installed, it falls back.
+
+## API
+
+`http://127.0.0.1:8800/v1` speaks the OpenAI Chat Completions format (streaming too).
+Model names: `construct-auto`, `construct-rag` (auto + your documents), `construct-fast`,
+`construct-general`, `construct-code`, `construct-reasoning`, or any installed Ollama name.
+Responses carry `X-Construct-Route` / `X-Construct-Model` headers; thinking arrives as
+`reasoning_content`.
+
+```bash
+curl http://127.0.0.1:8800/v1/chat/completions -H 'content-type: application/json' \
+  -d '{"model":"construct-auto","messages":[{"role":"user","content":"hello"}]}'
+```
+
+## Documents
+
+Add PDF, DOCX, text, Markdown or code files from the sidebar. They are chunked, embedded
+locally and stored in `data/construct.db`. Turn on "Use documents" to search them per message.
+
+## Files
+
+- `construct/server.py` – web server, chat + OpenAI API
+- `construct/router.py` – model routing
+- `construct/rag.py`, `construct/store.py` – document search and SQLite storage
+- `static/` – the UI
+
+## Pictures
+
+Attach, paste or drop a picture into the message box. Auto sends it (and follow-ups in that
+chat) to the vision model. The API accepts OpenAI-style `image_url` parts with data URLs.
+
+## Desktop apps (Mac + Windows)
+
+`desktop/` is an Electron app with the same chat UI plus **Work mode**: an agent that reads,
+searches and edits files, runs commands (PowerShell on Windows), and reaches other machines
+over SSH or `\\server\share` paths.
+
+- Reading and listing local files runs freely. Editing files, running commands, and anything
+  on another machine waits for **Approve / Deny / Approve all for this task**.
+- SSH hosts are added in Settings. Passwords are encrypted by the OS keychain; a server's host
+  key is remembered on first connect and a changed key is refused.
+- The Mac app talks to `127.0.0.1:8800` with no key. Other computers use
+  `http://<mac-ip>:8800` plus the access key in `data/api_key` (the server listens on the
+  network; everything except `/download` requires that key).
+
+Install on Windows: open `http://<mac-ip>:8800/download` on the PC and run the installer.
+
+```bash
+cd desktop && npm install
+npm start            # run from source
+npm run dist:mac     # dist/Construct-<v>-arm64.dmg
+npm run dist:win     # dist/Construct-Setup-<v>.exe (builds fine on the Mac)
+```
+
+### Auto-updates
+
+Installed apps check GitHub Releases every 4 hours and install updates on restart.
+`.github/workflows/release.yml` builds both apps when you push a tag:
+bump `version` in `desktop/package.json`, commit, then `git tag v0.1.1 && git push --follow-tags`.
+The repository must be public for updates to download without a token. Windows updates work
+unsigned (SmartScreen warns on first install); macOS updates need an Apple Developer ID
+certificate (`MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` secrets).

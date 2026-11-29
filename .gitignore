@@ -1,0 +1,12 @@
+# Private: chats, documents, and the network access key
+data/
+.venv/
+__pycache__/
+*.pyc
+
+# Desktop build output
+desktop/node_modules/
+desktop/dist/
+desktop/ui/
+
+.DS_Store

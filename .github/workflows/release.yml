@@ -1,0 +1,54 @@
+# Builds the desktop apps and publishes them as a GitHub Release.
+# Installed copies of Construct check that release and update themselves.
+#
+# To ship an update:
+#   1. bump "version" in desktop/package.json (e.g. 0.1.0 -> 0.1.1)
+#   2. git commit, then:  git tag v0.1.1 && git push --follow-tags
+name: Release desktop apps
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: release:win
+          - os: macos-latest
+            script: release:mac
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Point updates at this repository
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"); const p = JSON.parse(fs.readFileSync("package.json"));
+            const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
+            p.build.publish = [{ provider: "github", owner, repo, releaseType: "release" }];
+            fs.writeFileSync("package.json", JSON.stringify(p, null, 2));'
+      - name: Build and publish
+        run: npm run ${{ matrix.script }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional signing. Without these the apps still build:
+          # Windows shows a SmartScreen notice on first install; macOS can't auto-update.
+          CSC_LINK: ${{ matrix.os == 'windows-latest' && secrets.WIN_CSC_LINK || secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ matrix.os == 'windows-latest' && secrets.WIN_CSC_KEY_PASSWORD || secrets.MAC_CSC_KEY_PASSWORD }}
