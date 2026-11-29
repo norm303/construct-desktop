@@ -43,6 +43,8 @@ def no_key_needed(host: str | None, headers) -> bool:
     # forwarded: those come from Tailscale, so they need the key like any other.
     if "x-forwarded-for" in headers or "tailscale-user-login" in headers:
         return False
+    if headers.get("host", "").split(":")[0].endswith(".ts.net"):
+        return False
     if host in LOCAL:
         return True
     try:
