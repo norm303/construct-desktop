@@ -98,7 +98,7 @@ npm run dist:win     # dist/Construct-Setup-<v>.exe (builds fine on the Mac)
 
 Installed apps check GitHub Releases every 4 hours and install updates on restart.
 `.github/workflows/release.yml` builds both apps when you push a tag:
-bump `version` in `desktop/package.json`, commit, then `git tag v0.1.1 && git push --follow-tags`.
+bump `version` in `desktop/package.json`, commit, then `git push && git tag v0.1.1 && git push origin v0.1.1`.
 The repository must be public for updates to download without a token. Windows updates work
 unsigned (SmartScreen warns on first install); macOS updates need an Apple Developer ID
 certificate (`MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` secrets).

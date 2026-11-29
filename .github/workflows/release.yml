@@ -3,7 +3,7 @@
 #
 # To ship an update:
 #   1. bump "version" in desktop/package.json (e.g. 0.1.0 -> 0.1.1)
-#   2. git commit, then:  git tag v0.1.1 && git push --follow-tags
+#   2. git commit, then:  git push && git tag v0.1.1 && git push origin v0.1.1
 name: Release desktop apps
 
 on:
