@@ -176,3 +176,4 @@ dialog.wide { width: min(820px, 94vw); }
 .hosts td { padding: 3px 2px; }
 .hosts td:nth-child(5) { display: flex; gap: 4px; }
 .dlg-foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+.hint.warn { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; max-width: 520px; margin: 14px auto 0; }

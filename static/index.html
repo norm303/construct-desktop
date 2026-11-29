@@ -71,12 +71,25 @@
   <div id="settingsBody"></div>
 </dialog>
 
+<dialog id="keyDlg">
+  <form id="keyForm" method="dialog">
+    <div class="dlg-head"><h2>Access key</h2></div>
+    <p class="muted">Construct needs its access key when you connect over Tailscale. It is in
+      <code>data/api_key</code> on the Mac. This browser remembers it.</p>
+    <p class="error" id="keyWrong" hidden>That key didn't work. Check it and try again.</p>
+    <label class="field">Key <input id="keyInput" type="password" autocomplete="off" required></label>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn primary" type="submit">Connect</button></div>
+  </form>
+</dialog>
+
 <dialog id="modelsDlg">
   <div class="dlg-head"><h2>Models</h2><button class="icon-btn" data-close>✕</button></div>
   <div id="modelsBody"></div>
 </dialog>
 
 <script src="static/markdown.js"></script>
+<script src="static/work.js"></script>
+<script src="static/webwork.js"></script>
 <script src="static/desktop.js"></script>
 <script src="static/app.js"></script>
 </body>

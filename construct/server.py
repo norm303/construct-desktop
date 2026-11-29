@@ -36,8 +36,12 @@ LOCAL = {"127.0.0.1", "::1", "localhost"}
 OPEN_NETS = [ipaddress.ip_network(n) for n in config.get("open_networks", [])]
 
 
-def no_key_needed(host: str | None) -> bool:
+def no_key_needed(host: str | None, headers) -> bool:
     if not host:
+        return False
+    # "tailscale serve" (the HTTPS address) proxies from 127.0.0.1 but marks the request as
+    # forwarded: those come from Tailscale, so they need the key like any other.
+    if "x-forwarded-for" in headers or "tailscale-user-login" in headers:
         return False
     if host in LOCAL:
         return True
@@ -50,8 +54,11 @@ def no_key_needed(host: str | None) -> bool:
 
 @app.middleware("http")
 async def require_key(request: Request, call_next):
-    public = request.url.path.startswith("/download")   # installers hold no secrets
-    if request.method != "OPTIONS" and not public and not no_key_needed(request.client and request.client.host):
+    # The page itself, its scripts and the installers hold no secrets; chats, documents and
+    # models (everything under /api and /v1) need the key.
+    path = request.url.path
+    public = path == "/" or path.startswith(("/static/", "/download"))
+    if request.method != "OPTIONS" and not public and not no_key_needed(request.client and request.client.host, request.headers):
         sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
         if not hmac.compare_digest(sent, API_KEY):
             return JSONResponse({"detail": "Missing or wrong Construct access key"}, status_code=401)

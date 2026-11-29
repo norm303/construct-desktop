@@ -7,11 +7,26 @@ const state = { conv: null, status: null, busy: false, abort: null, images: [], 
 // In the desktop app the server is on another machine and needs the access key;
 // in the Mac's own browser both are empty and calls go to the same origin.
 const DESK = window.constructDesktop;
-let API_BASE = "", API_KEY = null;
-function api(path, opts = {}) {
+// Over Tailscale's https address the browser needs the key too; it is asked for once and
+// kept in this browser.
+let API_BASE = "", API_KEY = DESK ? null : localStorage.constructKey || null;
+async function api(path, opts = {}) {
   const headers = new Headers(opts.headers || {});
   if (API_KEY) headers.set("Authorization", "Bearer " + API_KEY);
-  return fetch(API_BASE + path, { ...opts, headers });
+  const r = await fetch(API_BASE + path, { ...opts, headers });
+  if (r.status === 401 && !DESK) askKey();
+  return r;
+}
+function askKey() {
+  const dlg = $("#keyDlg");
+  if (dlg.open) return;
+  $("#keyWrong").hidden = !API_KEY;
+  dlg.showModal();
+  $("#keyForm").onsubmit = e => {
+    e.preventDefault();
+    const k = $("#keyInput").value.trim();
+    if (k) { localStorage.constructKey = k; location.reload(); }
+  };
 }
 
 // ------------------------------------------------------------ status + models
@@ -162,7 +177,7 @@ input.oninput = () => { input.style.height = "auto"; input.style.height = input.
 input.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); } };
 $("#composer").onsubmit = e => {
   e.preventDefault();
-  if (state.mode === "work") return state.busy ? DESK.agent.stop() : sendWork();
+  if (state.mode === "work") return state.busy ? WORK.stop() : sendWork();
   state.busy ? state.abort?.abort() : send();
 };
 
@@ -291,7 +306,7 @@ document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.close
 $("#toggleSide").onclick = () => document.body.classList.toggle("side-hidden");
 
 async function init() {
-  if (DESK) await setupDesktop();
+  if (DESK) await setupDesktop(); else await setupWebWork();
   loadStatus(); loadDocs(); setInterval(loadStatus, 15000);
   location.hash.length > 1 ? openConversation(location.hash.slice(1)) : loadConversations().catch(() => {});
 }

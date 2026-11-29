@@ -106,6 +106,19 @@ npm run dist:mac     # dist/Construct-<v>-arm64.dmg
 npm run dist:win     # dist/Construct-Setup-<v>.exe (builds fine on the Mac)
 ```
 
+### Work mode in a web browser
+
+The web page has Work mode too. The agent runs in the browser and works on files in one folder
+you pick (list, read, search, write, edit; writes wait for Approve). A web page can't run
+commands or SSH; that needs the desktop app. Folder access needs **Chrome or Edge** on a secure
+address: `http://127.0.0.1:8800` on the Mac, or over Tailscale:
+
+    tailscale serve --bg --https=443 http://127.0.0.1:8800
+
+which serves `https://norms-macbook-air.tail0fd6df.ts.net`. Requests through that address need
+the access key (the page asks for it once). The screens live in `static/work.js` and are shared
+with the desktop app; `static/webwork.js` is the browser agent.
+
 ### Auto-updates
 
 Installed apps check GitHub Releases every 4 hours and install updates on restart.
