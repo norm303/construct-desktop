@@ -106,6 +106,13 @@ npm run dist:mac     # dist/Construct-<v>-arm64.dmg
 npm run dist:win     # dist/Construct-Setup-<v>.exe (builds fine on the Mac)
 ```
 
+### Monitoring and phones
+
+- `data/monitor_key` is a second key that can only read `GET /api/status` (Ollama up, models
+  installed and loaded). Give it to monitoring tools instead of the main key.
+- The web page fits phone screens (the sidebar slides in from ☰). On a phone with Tailscale,
+  open `http://norms-macbook-air.tail0fd6df.ts.net:8800` and enter the access key once.
+
 ### Work mode in a web browser
 
 The web page has Work mode too. The agent runs in the browser and works on files in one folder

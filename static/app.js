@@ -303,7 +303,13 @@ drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFi
 $("#openDocs").onclick = () => { loadDocs(); $("#docsDlg").showModal(); };
 $("#openModels").onclick = async () => { await loadStatus(); renderModels(); $("#modelsDlg").showModal(); };
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
-$("#toggleSide").onclick = () => document.body.classList.toggle("side-hidden");
+const phone = () => matchMedia("(max-width: 760px)").matches;
+$("#toggleSide").onclick = () => document.body.classList.toggle(phone() ? "side-open" : "side-hidden");
+// On a phone, close the sliding sidebar after picking something or tapping beside it.
+document.addEventListener("click", e => {
+  if (!document.body.classList.contains("side-open") || e.target.closest("#toggleSide")) return;
+  if (!e.target.closest("#sidebar") || e.target.closest("#convList a, #newChat, .side-btn")) document.body.classList.remove("side-open");
+});
 
 async function init() {
   if (DESK) await setupDesktop(); else await setupWebWork();

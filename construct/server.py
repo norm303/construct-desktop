@@ -32,6 +32,12 @@ if not KEY_FILE.exists():
     KEY_FILE.write_text(secrets.token_urlsafe(24))
     KEY_FILE.chmod(0o600)
 API_KEY = KEY_FILE.read_text().strip()
+# A second, weaker key for monitoring tools: it can only read GET /api/status.
+MONITOR_KEY_FILE = DATA / "monitor_key"
+if not MONITOR_KEY_FILE.exists():
+    MONITOR_KEY_FILE.write_text(secrets.token_urlsafe(24))
+    MONITOR_KEY_FILE.chmod(0o600)
+MONITOR_KEY = MONITOR_KEY_FILE.read_text().strip()
 LOCAL = {"127.0.0.1", "::1", "localhost"}
 OPEN_NETS = [ipaddress.ip_network(n) for n in config.get("open_networks", [])]
 
@@ -62,7 +68,8 @@ async def require_key(request: Request, call_next):
     public = path == "/" or path.startswith(("/static/", "/download"))
     if request.method != "OPTIONS" and not public and not no_key_needed(request.client and request.client.host, request.headers):
         sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        if not hmac.compare_digest(sent, API_KEY):
+        monitor = request.method == "GET" and path == "/api/status" and hmac.compare_digest(sent, MONITOR_KEY)
+        if not monitor and not hmac.compare_digest(sent, API_KEY):
             return JSONResponse({"detail": "Missing or wrong Construct access key"}, status_code=401)
     return await call_next(request)
 
