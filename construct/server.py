@@ -408,6 +408,15 @@ async def downloads():
                         f"<h1>Construct desktop</h1><ul>{links or '<li>No builds yet.</li>'}</ul></body>")
 
 
+@app.get("/download/windows")
+async def download_windows():
+    """A link that never changes: always the newest Windows installer."""
+    exes = sorted(DIST.glob("Construct-Setup-*.exe"), key=lambda f: f.stat().st_mtime)
+    if not exes:
+        raise HTTPException(404)
+    return FileResponse(exes[-1], filename=exes[-1].name)
+
+
 @app.get("/download/{name}")
 async def download(name: str):
     f = DIST / name
