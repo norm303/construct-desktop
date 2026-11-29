@@ -88,7 +88,14 @@ over SSH or `\\server\share` paths.
   `http://<mac-ip>:8800` plus the access key in `data/api_key` (the server listens on the
   network; everything except `/download` requires that key).
 
-Install on Windows: open `http://<mac-ip>:8800/download` on the PC and run the installer.
+Install on Windows: open `http://norms-macbook-air.tail0fd6df.ts.net:8800/download` on the PC (or the
+latest GitHub release) and run the installer.
+
+### Away from home (Tailscale)
+
+The Mac and PCs share a Tailscale network, so the Windows app uses the Mac's Tailscale name
+(`norms-macbook-air.tail0fd6df.ts.net`) at home and away. Traffic is encrypted by Tailscale and
+nothing is opened to the internet. Tailscale machines can also be added as SSH hosts by name.
 
 ```bash
 cd desktop && npm install

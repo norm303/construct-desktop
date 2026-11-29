@@ -10,7 +10,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 const SETTINGS = () => path.join(app.getPath("userData"), "settings.json");
 // On the Mac that runs the Construct server, talk to it directly; elsewhere, over the network.
-const DEFAULTS = { serverUrl: process.platform === "darwin" ? "http://127.0.0.1:8800" : "http://10.0.0.10:8800", workFolder: app.getPath("documents"), agentModel: "",
+const DEFAULTS = { serverUrl: process.platform === "darwin" ? "http://127.0.0.1:8800" : "http://norms-macbook-air.tail0fd6df.ts.net:8800", workFolder: app.getPath("documents"), agentModel: "",
                    hosts: [], knownHosts: {}, secrets: {} };
 let settings = load();
 let win = null, agent = null;
