@@ -11,7 +11,8 @@ Ollama, with automatic routing and document search. Tuned for an M3 MacBook with
                 # (./autostart.sh off | status; ./start.sh runs them by hand instead)
 ```
 
-Then open http://127.0.0.1:8800. The project lives in `~/Construct` (with a shortcut in
+Then open http://127.0.0.1:8800. Desktop shortcuts (Open, Start, Stop, Restart, Status) are
+built by `/opt/anaconda3/bin/python3 shortcuts/build.py` into `shortcuts/dist/`; copy them anywhere. The project lives in `~/Construct` (with a shortcut in
 Documents): macOS won't let background services read the Documents folder. Service logs are
 in `~/Library/Logs/Construct/`.
 
