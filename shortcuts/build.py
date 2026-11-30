@@ -18,7 +18,7 @@ AUTOSTART = ROOT / "autostart.sh"
 
 # ---------------------------------------------------------------- the apps
 STATUS_PY = r'''
-import json, urllib.request
+import json, subprocess, urllib.request
 def get(u):
     try: return json.load(urllib.request.urlopen(u, timeout=3))
     except Exception: return None
@@ -32,7 +32,8 @@ lines = [f"Construct: running", f"Ollama (models): {up(s.get('ollama'))}",
          f"CPU {s.get('cpu')}%   Memory {s.get('ram')}% of {s.get('ram_total_gb')} GB   Disk {s.get('disk')}% used",
          f"Up {round(s.get('uptime_s', 0) / 86400, 1)} days", "",
          "This Mac:  http://127.0.0.1:8800",
-         "Home network:  http://10.0.0.10:8800",
+         "Home network:  http://" + (subprocess.run("ipconfig getifaddr en0 || ipconfig getifaddr en1", shell=True, capture_output=True, text=True).stdout.strip() or "(no Wi-Fi)") + ":8800",
+         "Home network (by name):  http://Norms-MacBook-Air.local:8800",
          "Tailscale:  http://norms-macbook-air.tail0fd6df.ts.net:8800"]
 print("\n".join(lines))
 '''

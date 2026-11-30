@@ -250,7 +250,10 @@ final class Bar: NSObject, NSApplicationDelegate {
                     lines.append(String(format: "CPU %.0f%%   Memory %d%% of %.0f GB   Disk %d%% used", c, r, t, d))
                 }
                 if let u = s.uptime { lines.append(String(format: "Mac up %.1f days", Double(u) / 86400)) }
-                lines += ["", "This Mac:  http://127.0.0.1:8800", "Home network:  http://10.0.0.10:8800",
+                let ip = shell("ipconfig getifaddr en0 || ipconfig getifaddr en1").1.trimmingCharacters(in: .whitespacesAndNewlines)
+                lines += ["", "This Mac:  http://127.0.0.1:8800",
+                          "Home network:  http://\(ip.isEmpty ? "(no Wi-Fi)" : ip):8800",
+                          "Home network (by name):  http://Norms-MacBook-Air.local:8800",
                           "Tailscale:  http://norms-macbook-air.tail0fd6df.ts.net:8800"]
             }
             let a = NSAlert()
