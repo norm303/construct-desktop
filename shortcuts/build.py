@@ -98,6 +98,10 @@ def draw_icon(glyph, top, bottom, size=1024):
     d = ImageDraw.Draw(img)
     W = (255, 255, 255, 255)
     cx, cy = S / 2, S * 0.53
+    if glyph == "mark":                # the app icon: one big Construct diamond
+        m = S * 0.24
+        d.polygon([(cx, cy - m * 1.1), (cx + m, cy - S * 0.03), (cx, cy + m * 0.9), (cx - m, cy - S * 0.03)], fill=W)
+        return img.resize((size, size), Image.LANCZOS)
     # Construct's diamond mark, top-left
     m, mx, my = S * 0.055, pad + S * 0.13, pad + S * 0.13
     d.polygon([(mx, my - m), (mx + m, my), (mx, my + m), (mx - m, my)], fill=(255, 255, 255, 230))

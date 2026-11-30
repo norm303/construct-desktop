@@ -1,0 +1,40 @@
+#!/bin/zsh
+# Builds "Construct Toolbar.app" (the floating bar) into toolbar/dist/.
+#   toolbar/build.sh            build only
+#   toolbar/build.sh install    build, then copy to /Applications and the Desktop
+set -e
+cd "$(dirname "$0")"
+APP="dist/Construct Toolbar.app"
+rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+swiftc -O -o "$APP/Contents/MacOS/ConstructToolbar" main.swift -framework AppKit
+/opt/anaconda3/bin/python3 - <<'PY'
+import sys; sys.path.insert(0, "../shortcuts")
+from build import draw_icon, make_icns
+make_icns(draw_icon("mark", "#2f6fdb", "#1d4fb0"), "dist/Construct Toolbar.app/Contents/Resources/AppIcon.icns")
+PY
+cat > "$APP/Contents/Info.plist" <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Construct Toolbar</string>
+  <key>CFBundleDisplayName</key><string>Construct Toolbar</string>
+  <key>CFBundleIdentifier</key><string>local.construct.toolbar</string>
+  <key>CFBundleExecutable</key><string>ConstructToolbar</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>
+PL
+codesign --force --deep -s - "$APP"
+echo "built $APP"
+if [ "$1" = install ]; then
+  pkill -x ConstructToolbar || true
+  rm -rf "/Applications/Construct Toolbar.app" ~/Desktop/"Construct Toolbar.app"
+  cp -R "$APP" /Applications/ && cp -R "$APP" ~/Desktop/
+  echo "installed in /Applications and on the Desktop"
+fi
