@@ -7,8 +7,13 @@ Ollama, with automatic routing and document search. Tuned for an M3 MacBook with
 
 ```bash
 ./setup.sh      # once: installs Ollama + Python deps, pulls ~78 GB of models
-./start.sh      # every time; then open http://127.0.0.1:8800
+./autostart.sh  # once: Ollama and Construct start at login and restart if they stop
+                # (./autostart.sh off | status; ./start.sh runs them by hand instead)
 ```
+
+Then open http://127.0.0.1:8800. The project lives in `~/Construct` (with a shortcut in
+Documents): macOS won't let background services read the Documents folder. Service logs are
+in `~/Library/Logs/Construct/`.
 
 ## Models (edit `config.json` to change)
 
