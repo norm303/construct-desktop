@@ -1,9 +1,15 @@
 #!/bin/zsh
 # Builds "Construct Toolbar.app" (the floating bar) into toolbar/dist/.
 #   toolbar/build.sh            build only
-#   toolbar/build.sh install    build, then copy to /Applications and the Desktop
+#   toolbar/build.sh install    build, copy to /Applications and the Desktop, open at login
+#   toolbar/build.sh nologin    stop opening the toolbar at login
 set -e
 cd "$(dirname "$0")"
+LOGIN=~/Library/LaunchAgents/local.construct.toolbar.plist
+if [ "$1" = nologin ]; then
+  launchctl bootout gui/$(id -u)/local.construct.toolbar 2>/dev/null || true
+  rm -f $LOGIN; echo "The toolbar no longer opens at login."; exit 0
+fi
 APP="dist/Construct Toolbar.app"
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -o "$APP/Contents/MacOS/ConstructToolbar" main.swift -framework AppKit
@@ -37,4 +43,9 @@ if [ "$1" = install ]; then
   rm -rf "/Applications/Construct Toolbar.app" ~/Desktop/"Construct Toolbar.app"
   cp -R "$APP" /Applications/ && cp -R "$APP" ~/Desktop/
   echo "installed in /Applications and on the Desktop"
+  # Open the toolbar once at each login (not kept alive, so ✕ closes it for the session).
+  launchctl bootout gui/$(id -u)/local.construct.toolbar 2>/dev/null || true
+  /usr/bin/python3 -c 'import plistlib,sys; plistlib.dump({"Label":"local.construct.toolbar","ProgramArguments":["/usr/bin/open","-a","/Applications/Construct Toolbar.app"],"RunAtLoad":True}, open(sys.argv[1],"wb"))' $LOGIN
+  launchctl bootstrap gui/$(id -u) $LOGIN
+  echo "opens at login"
 fi

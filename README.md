@@ -15,7 +15,7 @@ Then open http://127.0.0.1:8800.
 
 **Construct Toolbar** (in Applications and on the Desktop) is a small floating bar: a light
 (green running, orange models down, red stopped) plus Open, Start, Stop, Restart and Status
-buttons. Drag it anywhere; ✕ closes the bar (Construct keeps running). Rebuild it with
+buttons. Drag it anywhere; ✕ closes the bar (Construct keeps running). It opens at login (`toolbar/build.sh nologin` turns that off). Rebuild it with
 `toolbar/build.sh install`. (`shortcuts/build.py` makes the same actions as separate apps.) The project lives in `~/Construct` (with a shortcut in
 Documents): macOS won't let background services read the Documents folder. Service logs are
 in `~/Library/Logs/Construct/`.
