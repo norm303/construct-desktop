@@ -25,5 +25,5 @@ PLIST
 chown root:wheel $PL; chmod 644 $PL
 launchctl bootout system/local.construct.gpu-limit 2>/dev/null || true
 launchctl bootstrap system $PL
-sysctl iogpu.wired_limit_mb
+sysctl iogpu.wired_limit_mb=$MB
 echo "Done: the GPU limit is $MB MB now and after every restart."
