@@ -11,7 +11,8 @@ Ollama, with automatic routing and document search. Tuned for an M3 MacBook with
                 # (./autostart.sh off | status; ./start.sh runs them by hand instead)
 ```
 
-Then open http://127.0.0.1:8800.
+Then open http://127.0.0.1:8800. Run `sudo ./gpu-limit.sh` once so the GPU may use 13 GB at
+every boot (gpt-oss:20b needs it; plain `sudo sysctl` resets on restart).
 
 **Construct Toolbar** (in Applications and on the Desktop) is a small floating bar: a light
 (green running, orange models down, red stopped) plus Open, Start, Stop, Restart and Status
@@ -29,11 +30,9 @@ in `~/Library/Logs/Construct/`.
 | code      | qwen2.5-coder:7b   | 4.7 GB | code                                     |
 | reasoning | qwen3:14b (thinks) | 9.3 GB | math, logic, planning, analysis          |
 | large     | gpt-oss:20b        | 14 GB  | hardest questions (pick by hand)         |
-| bonsai    | bonsai-2:27b       | 8.3 GB | 27B in 2-bit weights (pick by hand)      |
 | vision    | gemma4:12b         | 7.7 GB | pictures (used when you attach one)      |
 | code-14b  | qwen2.5-coder:14b  | 9.0 GB | bigger code model (pick by hand)         |
 | deepseek  | deepseek-r1:14b    | 9.0 GB | step-by-step reasoning (pick by hand)    |
-| ministral | ministral-3:14b    | 9.1 GB | writing, multilingual (pick by hand)     |
 | embed     | nomic-embed-text   | 0.3 GB | document search                          |
 
 Ollama keeps up to 3 models in memory (`OLLAMA_MAX_LOADED_MODELS`), uses flash attention and
