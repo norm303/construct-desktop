@@ -12,10 +12,10 @@ import psutil
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import DATA, ROOT, load_config, rag
+from . import DATA, ROOT, load_config, rag, voice, web
 from .ollama import Ollama
 from .router import route
 from .store import Store
@@ -115,10 +115,22 @@ async def resolve(requested: str, text: str, has_images: bool = False) -> tuple[
     return "custom", requested, False, "chosen"
 
 
+def memory_message() -> str | None:
+    if not store.setting("memory_on", True):
+        return None
+    mems = store.memories()[-60:]
+    if not mems:
+        return None
+    return ("What you remember about the user from earlier chats (use it when relevant; "
+            "don't mention it unless it helps):\n" + "\n".join(f"- {m['text']}" for m in mems))
+
+
 async def build_messages(history: list[dict], question: str, use_docs: bool, doc_ids=None,
                          keep_images: bool = True):
     sources = []
     msgs = [{"role": "system", "content": SYSTEM}]
+    if mem := memory_message():
+        msgs[0]["content"] += "\n\n" + mem
     if use_docs:
         try:
             sources = await rag.retrieve(ollama, store, config, question, doc_ids)
@@ -163,6 +175,45 @@ async def make_title(cid: str, question: str):
             store.rename(cid, t)
     except Exception:
         pass
+
+
+MEMORY_PROMPT = """You decide what a personal assistant should remember long-term about its user.
+From the user's message, list facts worth remembering in future chats: who they are, their
+work, projects, setup, tools, preferences, people and places they mention as their own, and
+anything they explicitly ask you to remember. Skip questions, one-off requests, small talk,
+opinions about a topic, and anything already known. Write each fact as a short third-person
+sentence ("Uses a 16 GB M3 MacBook Air."). Most messages have nothing to remember: then
+return an empty list.
+
+Already known:
+{known}"""
+
+
+async def remember(message: str) -> list[str]:
+    """Saves lasting facts about the user from their message (when automatic memory is on)."""
+    if not (store.setting("memory_on", True) and store.setting("auto_memory", True)):
+        return []
+    if len(message) < 12:
+        return []
+    known = "\n".join(f"- {m['text']}" for m in store.memories()[-60:]) or "(nothing yet)"
+    schema = {"type": "object", "properties": {"facts": {"type": "array", "items": {"type": "string"}}},
+              "required": ["facts"]}
+    try:
+        out = await asyncio.wait_for(ollama.chat(
+            config["models"]["fast"]["name"],
+            [{"role": "system", "content": MEMORY_PROMPT.format(known=known)},
+             {"role": "user", "content": message[:2000]}],
+            options={"temperature": 0, "num_predict": 200}, fmt=schema), 20)
+        facts = [f.strip() for f in json.loads(out).get("facts", []) if isinstance(f, str) and 8 < len(f.strip()) < 300]
+    except Exception:
+        return []
+    have = {m["text"].lower() for m in store.memories()}
+    saved = []
+    for f in facts[:3]:
+        if f.lower() not in have:
+            store.add_memory(f, "auto")
+            saved.append(f)
+    return saved
 
 
 # ---------------------------------------------------------------- UI + app API
@@ -259,7 +310,19 @@ async def chat(req: Request):
                 history + [{"role": "user", "content": question, "images": images}], question,
                 body.get("use_docs", False), body.get("doc_ids"),
                 keep_images=bool(config["models"].get(key, {}).get("vision")) or key == "custom")
+            web_hits = []
+            if body.get("web"):
+                yield sse({"type": "status", "conv_id": cid, "text": "Searching the web…"})
+                big = config["models"].get(key, {}).get("exclusive")
+                q = " ".join(question.split()[:12]) if big else await web.make_query(
+                    ollama, config["models"]["fast"]["name"], history, question)
+                yield sse({"type": "status", "conv_id": cid, "text": f"Reading results for “{q}”…"})
+                web_hits = await web.search(q, chars_per_page=1000 if big else 1500)
+                if web_hits:
+                    msgs.insert(1, {"role": "system", "content": web.context_message(web_hits)})
+            web_links = [{"title": h["title"], "url": h["url"]} for h in web_hits]
             yield sse({"type": "meta", "conv_id": cid, "route": key, "model": model, "reason": why,
+                       "web": web_links, "searched": bool(body.get("web")),
                        "sources": [{"doc": s["doc"], "score": round(s["score"], 3),
                                     "text": s["text"][:300]} for s in sources]})
             opts = await prepare(key, model)
@@ -279,8 +342,13 @@ async def chat(req: Request):
                              "seconds": round(time.time() - t0, 1)}
             store.add_message(cid, "assistant", content,
                               {"route": key, "model": model, "reason": why, "thinking": thinking,
-                               "stats": stats, "sources": [s["doc"] for s in sources]})
+                               "stats": stats, "sources": [s["doc"] for s in sources],
+                               "web": web_links})
             yield sse({"type": "done", "stats": stats})
+            if not config["models"].get(key, {}).get("exclusive"):
+                saved = await remember(question)
+                if saved:
+                    yield sse({"type": "memory", "saved": saved})
             # Skip the title model after a large one, so it isn't evicted from memory.
             if first and not config["models"].get(key, {}).get("exclusive"):
                 await make_title(cid, question)
@@ -312,6 +380,60 @@ async def upload(file: UploadFile):
 async def delete_doc(did: str):
     store.delete_document(did)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- memory, settings, voice
+@app.get("/api/memory")
+async def memory_list():
+    return {"memories": store.memories(), "memory_on": store.setting("memory_on", True),
+            "auto_memory": store.setting("auto_memory", True)}
+
+
+@app.post("/api/memory")
+async def memory_add(req: Request):
+    text = ((await req.json()).get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "empty")
+    return store.add_memory(text, "you")
+
+
+@app.patch("/api/memory/{mid}")
+async def memory_edit(mid: str, req: Request):
+    store.edit_memory(mid, (await req.json()).get("text", ""))
+    return {"ok": True}
+
+
+@app.delete("/api/memory/{mid}")
+async def memory_delete(mid: str):
+    store.delete_memory(mid)
+    return {"ok": True}
+
+
+@app.put("/api/memory/settings")
+async def memory_settings(req: Request):
+    body = await req.json()
+    for k in ("memory_on", "auto_memory"):
+        if k in body:
+            store.set_setting(k, bool(body[k]))
+    return {"ok": True}
+
+
+@app.get("/api/voices")
+async def voices():
+    return {"available": voice.available(), "default": voice.DEFAULT, "voices": voice.VOICES}
+
+
+@app.post("/api/tts")
+async def tts(req: Request):
+    body = await req.json()
+    if not voice.available():
+        raise HTTPException(503, "The voice model isn't installed (data/voice).")
+    try:
+        wav = await voice.synth(body.get("text", ""), body.get("voice", voice.DEFAULT),
+                                float(body.get("speed", 1.0)))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return Response(wav, media_type="audio/wav")
 
 
 # ---------------------------------------------------------------- OpenAI-compatible API

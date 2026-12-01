@@ -109,6 +109,7 @@ async function openConversation(id) {
 }
 
 function newChat() {
+  stopSpeaking();
   state.conv = null; history.replaceState(null, "", "/");
   clearThread(); $("#empty").hidden = false; loadConversations(); $("#input").focus();
 }
@@ -134,16 +135,29 @@ function addAssistant(container = $("#thread")) {
   const d = document.createElement("div");
   d.className = "msg assistant";
   d.innerHTML = `<div class="route"></div><details class="think" hidden><summary>Thinking…</summary><div></div></details>
-    <div class="body cursor"></div><div class="sources"></div><div class="stats"></div>`;
+    <div class="status" hidden></div><div class="body cursor"></div><div class="sources"></div><div class="web-sources"></div>
+    <div class="acts" hidden><button type="button" class="act act-speak">🔊 Read aloud</button><button type="button" class="act act-copy">Copy</button></div>
+    <div class="stats"></div>`;
   container.append(d);
-  let text = "", thinking = "", raf = 0;
+  let text = "", thinking = "", raf = 0, web = [];
   const body = d.querySelector(".body");
-  const paint = () => { raf = 0; body.innerHTML = renderMarkdown(text); scrollDown(); };
+  // [1], [2]… in a reply become links to the web pages they cite (not inside code).
+  const cite = html => !web.length ? html : html.split(/(<pre>[\s\S]*?<\/pre>)/).map(part => part.startsWith("<pre>") ? part
+    : part.replace(/\[(\d{1,2})\]/g, (m, n) => web[n - 1] ? `<a class="cite" href="${esc(web[n - 1].url)}" target="_blank" rel="noopener" title="${esc(web[n - 1].title)}">${n}</a>` : m)).join("");
+  const paint = () => { raf = 0; body.innerHTML = cite(renderMarkdown(text)); scrollDown(); };
+  d.speakText = () => text;
   return {
     meta(m) {
       if (!m || !m.route) return;
       d.querySelector(".route").innerHTML = `<span class="chip r-${m.route}">${ROUTE_LABEL[m.route] || m.route}</span>
         <span>${esc(m.model)}</span>${m.reason && m.reason !== "chosen" ? `<span>· ${esc(m.reason)}</span>` : ""}`;
+      if (m.web && m.web.length) {
+        web = m.web;
+        d.querySelector(".web-sources").innerHTML = `<div class="ws-label">🌐 Sources</div>` + web.map((w, i) => {
+          let host = ""; try { host = new URL(w.url).hostname.replace(/^www\./, ""); } catch {}
+          return `<a href="${esc(w.url)}" target="_blank" rel="noopener"><b>${i + 1}</b> ${esc(w.title || host)} <span>${esc(host)}</span></a>`;
+        }).join("");
+      } else if (m.searched) d.querySelector(".web-sources").innerHTML = `<div class="ws-label">🌐 The web search found nothing usable.</div>`;
       const src = m.sources || [];
       if (src.length) d.querySelector(".sources").innerHTML = "Sources: " +
         [...new Set(src.map(s => s.doc || s))].map(n => `<span>${esc(n)}</span>`).join("");
@@ -153,10 +167,17 @@ function addAssistant(container = $("#thread")) {
       const det = d.querySelector(".think"); det.hidden = false;
       det.querySelector("div").textContent = thinking;
     },
-    add(t) { text += t; if (!raf) raf = requestAnimationFrame(paint); },
+    status(t) { const s = d.querySelector(".status"); s.hidden = !t; s.textContent = t || ""; },
+    memory(saved) {
+      d.querySelector(".stats").insertAdjacentHTML("afterend", `<div class="mem-note" title="${esc(saved.join("\n"))}">🧠 Remembered: ${esc(saved.join("; "))}
+        <button type="button" class="linkish" data-prefs>Manage</button></div>`);
+    },
+    add(t) { if (!text) this.status(""); text += t; if (!raf) raf = requestAnimationFrame(paint); },
     set(t) { text = t; paint(); },
-    finish(st) {
-      body.classList.remove("cursor"); paint();
+    finish(st, live) {
+      body.classList.remove("cursor"); paint(); this.status("");
+      if (text.trim()) d.querySelector(".acts").hidden = false;
+      if (live && text.trim() && localStorage.autoRead === "1" && VOICE.available) speak(text, d.querySelector(".act-speak"));
       if (thinking) d.querySelector(".think summary").textContent = "Thought process";
       if (st && st.tokens) d.querySelector(".stats").textContent =
         `${st.tokens} tokens · ${st.tok_per_s ?? "?"} tok/s · ${st.seconds}s`;
@@ -165,6 +186,11 @@ function addAssistant(container = $("#thread")) {
   };
 }
 $("#thread").onclick = e => {
+  const sp = e.target.closest(".act-speak");
+  if (sp) return sp.classList.contains("on") ? stopSpeaking() : speak(sp.closest(".msg").speakText(), sp);
+  const cp = e.target.closest(".act-copy");
+  if (cp) { navigator.clipboard.writeText(cp.closest(".msg").speakText()); cp.textContent = "Copied"; setTimeout(() => cp.textContent = "Copy", 1200); return; }
+  if (e.target.closest("[data-prefs]")) return openPrefs();
   const b = e.target.closest(".copy");
   if (!b) return;
   navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent);
@@ -199,7 +225,7 @@ async function send() {
   try {
     const r = await api("/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: state.abort.signal,
-      body: JSON.stringify({ conv_id: state.conv, message: text, images, model: $("#modelSelect").value, use_docs: $("#useDocs").checked }),
+      body: JSON.stringify({ conv_id: state.conv, message: text, images, model: $("#modelSelect").value, use_docs: $("#useDocs").checked, web: $("#useWeb").checked }),
     });
     if (!r.ok) throw new Error(await r.text());
     const reader = r.body.getReader(), dec = new TextDecoder();
@@ -216,9 +242,11 @@ async function send() {
         if (ev.type === "meta") {
           const isNew = !state.conv; state.conv = ev.conv_id; history.replaceState(null, "", "#" + ev.conv_id);
           view.meta(ev); if (isNew) loadConversations();
-        } else if (ev.type === "thinking") view.think(ev.text);
+        } else if (ev.type === "status") view.status(ev.text);
+        else if (ev.type === "memory") view.memory(ev.saved);
+        else if (ev.type === "thinking") view.think(ev.text);
         else if (ev.type === "content") view.add(ev.text);
-        else if (ev.type === "done") { view.finish(ev.stats); finished = true; setBusy(false); loadStatus(); }
+        else if (ev.type === "done") { view.finish(ev.stats, true); finished = true; setBusy(false); loadStatus(); }
         else if (ev.type === "title") loadConversations();
         else if (ev.type === "error") { view.error(ev.error); finished = true; }
       }
@@ -313,6 +341,7 @@ document.addEventListener("click", e => {
 
 async function init() {
   if (DESK) await setupDesktop(); else await setupWebWork();
+  setupExtras();
   loadStatus(); loadDocs(); setInterval(loadStatus, 15000);
   location.hash.length > 1 ? openConversation(location.hash.slice(1)) : loadConversations().catch(() => {});
 }

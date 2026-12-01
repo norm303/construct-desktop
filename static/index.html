@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Construct</title>
 <link rel="stylesheet" href="static/style.css">
+<script>document.documentElement.dataset.theme = localStorage.theme || "auto";</script>
 </head>
 <body>
 <aside id="sidebar">
@@ -15,6 +16,7 @@
   <div class="side-foot">
     <button id="openDocs" class="side-btn">📄 Documents <span id="docCount" class="pill"></span></button>
     <button id="openModels" class="side-btn">⚙︎ Models <span id="statusDot" class="dot"></span></button>
+    <button id="openPrefs" class="side-btn">✦ Preferences &amp; memory</button>
     <button id="openSettings" class="side-btn" hidden>🔧 Settings</button>
   </div>
 </aside>
@@ -28,6 +30,7 @@
       <select id="modelSelect" title="Model"></select>
     </div>
     <div id="loaded" class="loaded"></div>
+    <button id="themeBtn" class="icon-btn theme-btn" type="button">◐</button>
   </header>
 
   <div id="updateBar" class="update-bar" hidden></div>
@@ -50,11 +53,14 @@
         <label class="toggle" title="Search your documents for each message">
           <input type="checkbox" id="useDocs"><span>Use documents</span>
         </label>
+        <label class="toggle" title="Search the web and cite sources">
+          <input type="checkbox" id="useWeb"><span>🌐 Web</span>
+        </label>
         <div class="spacer"></div>
         <button type="submit" id="send" class="send" title="Send (Enter)">↑</button>
       </div>
     </form>
-    <div class="disclaimer">Everything stays on this Mac. Models can make mistakes.</div>
+    <div class="disclaimer">Models run on this Mac. With 🌐 Web on, searches go to DuckDuckGo and the sites it finds. Models can make mistakes.</div>
   </footer>
 </main>
 
@@ -82,6 +88,11 @@
   </form>
 </dialog>
 
+<dialog id="prefsDlg">
+  <div class="dlg-head"><h2>Preferences &amp; memory</h2><button class="icon-btn" data-close>✕</button></div>
+  <div id="prefsBody"></div>
+</dialog>
+
 <dialog id="modelsDlg">
   <div class="dlg-head"><h2>Models</h2><button class="icon-btn" data-close>✕</button></div>
   <div id="modelsBody"></div>
@@ -91,6 +102,7 @@
 <script src="static/work.js"></script>
 <script src="static/webwork.js"></script>
 <script src="static/desktop.js"></script>
+<script src="static/extras.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

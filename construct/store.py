@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE TABLE IF NOT EXISTS chunks (
   id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id TEXT, idx INTEGER, text TEXT, vec BLOB);
 CREATE INDEX IF NOT EXISTS chunks_doc ON chunks(doc_id);
+CREATE TABLE IF NOT EXISTS memories (
+  id TEXT PRIMARY KEY, text TEXT, source TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
@@ -106,3 +109,30 @@ class Store:
         top = np.argsort(-scores)[:k]
         return [{"doc": rows[i]["name"], "doc_id": rows[i]["doc_id"], "text": rows[i]["text"],
                  "score": float(scores[i])} for i in top if scores[i] > -1]
+
+    # ---- memory: facts about the user, added to every chat ----
+    def memories(self):
+        return [dict(r) for r in self.db.execute("SELECT * FROM memories ORDER BY created")]
+
+    def add_memory(self, text, source="you") -> dict:
+        m = {"id": uuid.uuid4().hex[:12], "text": text.strip()[:500], "source": source, "created": time.time()}
+        self.db.execute("INSERT INTO memories VALUES (:id,:text,:source,:created)", m)
+        self.db.commit()
+        return m
+
+    def edit_memory(self, mid, text):
+        self.db.execute("UPDATE memories SET text=? WHERE id=?", (text.strip()[:500], mid))
+        self.db.commit()
+
+    def delete_memory(self, mid):
+        self.db.execute("DELETE FROM memories WHERE id=?", (mid,))
+        self.db.commit()
+
+    # ---- small server-side settings ----
+    def setting(self, key, default=None):
+        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return json.loads(row["value"]) if row else default
+
+    def set_setting(self, key, value):
+        self.db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value)))
+        self.db.commit()

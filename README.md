@@ -66,6 +66,27 @@ curl http://127.0.0.1:8800/v1/chat/completions -H 'content-type: application/jso
   -d '{"model":"construct-auto","messages":[{"role":"user","content":"hello"}]}'
 ```
 
+## Web search
+Tick **🌐 Web** under the message box. Construct writes a short search query (with the fast
+model), searches DuckDuckGo, reads the top pages on the Mac and gives them to the model, which
+cites them as numbered links. Only the search words go to DuckDuckGo; the pages are fetched by
+the Mac. Code: `construct/web.py`.
+
+## Read aloud
+Every reply has **🔊 Read aloud**. The voice is Kokoro (`data/voice`, about 350 MB, downloaded
+by `setup.sh`), a natural-sounding voice model that runs on the Mac's CPU at about 4× real time.
+Pick the voice and speed, or have every reply read automatically, in **Preferences & memory**.
+API: `POST /api/tts {"text", "voice", "speed"}` returns a WAV.
+
+## Memory
+Construct keeps short facts about you (your setup, projects, preferences) and adds them to every
+chat. With automatic memory on, the fast model notes lasting facts from your messages (shown as
+"🧠 Remembered" under the reply). See, edit, add or delete them in **Preferences & memory**.
+Large-model chats skip it so the big model isn't pushed out of memory.
+
+## Dark mode
+The ◐ button at the top right cycles Auto (follows the device), Light and Dark.
+
 ## Documents
 
 Add PDF, DOCX, text, Markdown or code files from the sidebar. They are chunked, embedded
