@@ -88,6 +88,16 @@ Large-model chats skip it so the big model isn't pushed out of memory.
 ## Dark mode
 The ◐ button at the top right cycles Auto (follows the device), Light and Dark.
 
+## Hermes Agent
+[Hermes Agent](https://hermes-agent.nousresearch.com) (Nous Research) is installed in `~/.hermes`
+and uses the Mac's models through Ollama: `gemma4-agent:12b`, Gemma 4 12B with the 64K window
+Hermes requires (Qwen3 and Hermes 4 stop at 40K). Start it with `hermes` in a new Terminal
+window. The first message of a session takes about 2 minutes while the model reads Hermes's
+instructions; later turns are quick. Settings: `hermes config set model.<key> <value>`
+(provider `custom`, base_url `http://127.0.0.1:11434/v1`, context_length/ollama_num_ctx 65536).
+It was installed without computer control (`--skip-computer-use`), and borrowing Claude Code's
+login is off (`auth.adopt_external_logins false`).
+
 ## Documents
 
 Add PDF, DOCX, text, Markdown or code files from the sidebar. They are chunked, embedded
