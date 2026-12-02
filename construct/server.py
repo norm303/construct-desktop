@@ -178,12 +178,13 @@ async def make_title(cid: str, question: str):
 
 
 MEMORY_PROMPT = """You decide what a personal assistant should remember long-term about its user.
-From the user's message, list facts worth remembering in future chats: who they are, their
-work, projects, setup, tools, preferences, people and places they mention as their own, and
-anything they explicitly ask you to remember. Skip questions, one-off requests, small talk,
-opinions about a topic, and anything already known. Write each fact as a short third-person
-sentence ("Uses a 16 GB M3 MacBook Air."). Most messages have nothing to remember: then
-return an empty list.
+Only save facts the user states about THEMSELVES in their message: who they are, their work,
+projects, setup, devices, tools, preferences, people and places in their life, or anything
+they explicitly ask you to remember. A question is never a fact: "who made you?" or "what is
+X?" says nothing about the user. Skip requests, small talk, facts about the world or about
+you (the assistant), and anything already known. Write each fact as a short sentence about
+the user ("Uses a 16 GB M3 MacBook Air."). Most messages have nothing to remember: then return
+an empty list.
 
 Already known:
 {known}"""

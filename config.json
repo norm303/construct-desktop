@@ -48,6 +48,12 @@
       "auto": false,
       "description": "DeepSeek R1: thinks step by step; a second opinion on hard problems"
     },
+    "hermes": {
+      "name": "hermes4:14b",
+      "think": true,
+      "auto": false,
+      "description": "Nous Research Hermes 4 (14B): thoughtful, less filtered, good at role-play and tool use"
+    },
     "large": {
       "name": "gpt-oss:20b",
       "think": "medium",

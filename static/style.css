@@ -118,7 +118,7 @@ footer { padding: 0 20px 12px; }
 .msg.user .imgs { display: flex; gap: 6px; }
 .msg.user .imgs img { width: 120px; height: 120px; }
 #composer.over { border-color: var(--accent); }
-.chip.r-vision { border-color: #c06a95; } .chip.r-code-14b { border-color: #3a9a8f; } .chip.r-deepseek, .chip.r-ministral { border-color: #7f8ea3; } .chip.r-bonsai { border-color: #c08a2e; }
+.chip.r-vision { border-color: #c06a95; } .chip.r-code-14b { border-color: #3a9a8f; } .chip.r-deepseek, .chip.r-ministral { border-color: #7f8ea3; } .chip.r-bonsai { border-color: #c08a2e; } .chip.r-hermes { border-color: #b8743a; }
 .composer-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .spacer { flex: 1; }
 .toggle { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 5px; cursor: pointer; }

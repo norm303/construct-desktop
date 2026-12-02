@@ -33,6 +33,7 @@ in `~/Library/Logs/Construct/`.
 | vision    | gemma4:12b         | 7.7 GB | pictures (used when you attach one)      |
 | code-14b  | qwen2.5-coder:14b  | 9.0 GB | bigger code model (pick by hand)         |
 | deepseek  | deepseek-r1:14b    | 9.0 GB | step-by-step reasoning (pick by hand)    |
+| hermes    | hermes4:14b        | 9.0 GB | Nous Research Hermes 4, thinks first (pick by hand) |
 | embed     | nomic-embed-text   | 0.3 GB | document search                          |
 
 Ollama keeps up to 3 models in memory (`OLLAMA_MAX_LOADED_MODELS`), uses flash attention and
