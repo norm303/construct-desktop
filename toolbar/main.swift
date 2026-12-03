@@ -1,6 +1,6 @@
-// Construct Toolbar: a small floating bar that stays above other windows.
-// A light shows whether Construct is up; buttons open, start, stop and restart it, and show
-// its status. Drag the bar anywhere; it remembers where. Built by toolbar/build.sh.
+// Construct Toolbar: a diamond icon in the Mac's menu bar. Its menu shows whether Construct
+// is up and opens, starts, stops and restarts it, and shows its status.
+// Built by toolbar/build.sh.
 import AppKit
 
 let home = NSHomeDirectory()
@@ -46,121 +46,89 @@ func fetchStatus(_ done: @escaping (Status) -> Void) {
     }.resume()
 }
 
-// ---------------------------------------------------------------- the bar
-final class Bar: NSObject, NSApplicationDelegate {
-    var panel: NSPanel!
-    let light = NSView()
-    let label = NSTextField(labelWithString: "Construct")
-    var buttons: [String: NSButton] = [:]
+// ---------------------------------------------------------------- menu bar icon
+// A diamond like Construct's logo: filled when running, outlined when stopped, half when
+// busy or when the models are down. Template image, so it follows light/dark menu bars.
+func diamond(_ style: String) -> NSImage {
+    let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: 9, y: 16)); p.line(to: NSPoint(x: 16, y: 9))
+        p.line(to: NSPoint(x: 9, y: 2)); p.line(to: NSPoint(x: 2, y: 9)); p.close()
+        NSColor.black.set()
+        switch style {
+        case "on": p.fill()
+        case "half":
+            p.lineWidth = 1.6; p.stroke()
+            let lower = NSBezierPath()
+            lower.move(to: NSPoint(x: 2, y: 9)); lower.line(to: NSPoint(x: 16, y: 9))
+            lower.line(to: NSPoint(x: 9, y: 2)); lower.close(); lower.fill()
+        default: p.lineWidth = 1.6; p.stroke()
+        }
+        return true
+    }
+    img.isTemplate = true
+    return img
+}
+
+// ---------------------------------------------------------------- the menu
+final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let menu = NSMenu()
+    let header = NSMenuItem(title: "Construct", action: nil, keyEquivalent: "")
+    let detail = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    var items: [String: NSMenuItem] = [:]
     var status = Status()
     var busy = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        let h: CGFloat = 46
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: h),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .floating
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-
-        let bg = NSVisualEffectView(frame: panel.contentView!.bounds)
-        bg.material = .hudWindow; bg.state = .active; bg.blendingMode = .behindWindow
-        bg.wantsLayer = true; bg.layer?.cornerRadius = 14; bg.layer?.masksToBounds = true
-        bg.autoresizingMask = [.width, .height]
-        panel.contentView = bg
-
-        light.wantsLayer = true; light.layer?.cornerRadius = 5
-        light.translatesAutoresizingMaskIntoConstraints = false
-        light.widthAnchor.constraint(equalToConstant: 10).isActive = true
-        light.heightAnchor.constraint(equalToConstant: 10).isActive = true
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
-        label.textColor = .labelColor
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.widthAnchor.constraint(equalToConstant: 92).isActive = true   // room for "Restarting…"
-
-        let items: [(String, String, String, Selector)] = [
-            ("open", "bubble.left.fill", "Open Construct", #selector(openIt)),
-            ("start", "play.fill", "Start Construct", #selector(start)),
-            ("stop", "stop.fill", "Stop Construct", #selector(stop)),
-            ("restart", "arrow.clockwise", "Restart Construct", #selector(restart)),
-            ("status", "chart.bar.fill", "Status", #selector(showStatus)),
+        menu.delegate = self
+        menu.autoenablesItems = false
+        header.isEnabled = false; detail.isEnabled = false; detail.isHidden = true
+        menu.addItem(header); menu.addItem(detail); menu.addItem(.separator())
+        let entries: [(String, String, String, String, Selector)] = [
+            ("open", "Open Construct", "bubble.left.fill", "o", #selector(openIt)),
+            ("start", "Start", "play.fill", "", #selector(start)),
+            ("stop", "Stop…", "stop.fill", "", #selector(stop)),
+            ("restart", "Restart", "arrow.clockwise", "r", #selector(restart)),
+            ("status", "Status…", "chart.bar.fill", "i", #selector(showStatus)),
         ]
-        var views: [NSView] = [light, label, spacer(6)]
-        for (key, symbol, tip, sel) in items {
-            let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: tip)!, target: self, action: sel)
-            b.bezelStyle = .texturedRounded; b.isBordered = false
-            b.toolTip = tip
-            b.symbolConfiguration = .init(pointSize: 15, weight: .medium)
-            b.contentTintColor = .labelColor
-            b.translatesAutoresizingMaskIntoConstraints = false
-            b.widthAnchor.constraint(equalToConstant: 30).isActive = true
-            buttons[key] = b; views.append(b)
+        for (key, title, symbol, keyEq, sel) in entries {
+            let m = NSMenuItem(title: title, action: sel, keyEquivalent: keyEq)
+            m.target = self
+            m.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            items[key] = m; menu.addItem(m)
         }
-        let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close toolbar")!,
-                             target: NSApp, action: #selector(NSApplication.terminate(_:)))
-        close.isBordered = false; close.toolTip = "Close the toolbar (Construct keeps running)"
-        close.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
-        close.contentTintColor = .secondaryLabelColor
-        views.append(close)
-
-        let row = NSStackView(views: views)
-        row.orientation = .horizontal; row.spacing = 6; row.alignment = .centerY
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 10)
-        row.translatesAutoresizingMaskIntoConstraints = false
-        bg.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: bg.leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: bg.trailingAnchor),
-            row.centerYAnchor.constraint(equalTo: bg.centerYAnchor),
-        ])
-
-        bg.layoutSubtreeIfNeeded()
-        let width = row.fittingSize.width
-        panel.setContentSize(NSSize(width: width, height: h))
-
-        // Remember where the bar was; first time, top-centre of the screen.
-        if !panel.setFrameUsingName("ConstructToolbar"), let scr = NSScreen.main?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: scr.midX - width / 2, y: scr.maxY - h - 12))
-        }
-        panel.setFrameAutosaveName("ConstructToolbar")
-        panel.setContentSize(NSSize(width: width, height: h))
-        panel.orderFrontRegardless()
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Hide this icon (Construct keeps running)",
+                              action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+        item.menu = menu
+        item.button?.image = diamond("off")
+        item.button?.toolTip = "Construct"
 
         refresh()
-        // For checking the look without screen access: CONSTRUCT_TOOLBAR_SNAPSHOT=/path.png
-        if let snap = ProcessInfo.processInfo.environment["CONSTRUCT_TOOLBAR_SNAPSHOT"] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                let v = self.panel.contentView!
-                if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-                    v.cacheDisplay(in: v.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: snap))
-                }
-                print("frame", self.panel.frame)
-            }
-        }
         if ProcessInfo.processInfo.environment["CONSTRUCT_TOOLBAR_TEST"] == "restart" {   // self-test
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.restart() }
+        }
+        if let snap = ProcessInfo.processInfo.environment["CONSTRUCT_TOOLBAR_SNAPSHOT"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                for (i, st) in ["on", "half", "off"].enumerated() {
+                    let im = diamond(st)
+                    if let tiff = im.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                       let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: snap + "-\(i)-\(st).png"))
+                    }
+                }
+                print("menu:", self.menu.items.map { $0.isSeparatorItem ? "---" : $0.title }); fflush(stdout)
+            }
         }
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
     }
 
-    // Opening the app again while it runs brings the bar back into view.
-    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        panel.orderFrontRegardless(); return true
-    }
-    func applicationDidBecomeActive(_ n: Notification) { panel?.orderFrontRegardless() }
+    // Fresh numbers each time the menu opens.
+    func menuWillOpen(_ m: NSMenu) { refresh() }
 
-    func spacer(_ w: CGFloat) -> NSView {
-        let v = NSView(); v.translatesAutoresizingMaskIntoConstraints = false
-        v.widthAnchor.constraint(equalToConstant: w).isActive = true; return v
-    }
-
-    // ------------------------------------------------------------ status light
+    // ------------------------------------------------------------ status
     func refresh() {
         fetchStatus { [weak self] s in
             guard let self else { return }
@@ -169,23 +137,33 @@ final class Bar: NSObject, NSApplicationDelegate {
         }
     }
 
+    func dot(_ c: NSColor, _ text: String) -> NSAttributedString {
+        let a = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: c])
+        a.append(NSAttributedString(string: text, attributes: [.font: NSFont.menuFont(ofSize: 13).bold,
+                                                               .foregroundColor: NSColor.labelColor]))
+        return a
+    }
+
     func paint(_ working: String? = nil) {
-        let color: NSColor, text: String
-        if let working { color = .systemYellow; text = working }
-        else if status.up && status.ollama { color = .systemGreen; text = "Construct" }
-        else if status.up { color = .systemOrange; text = "Models down" }
-        else { color = .systemRed; text = "Stopped" }
-        light.layer?.backgroundColor = color.cgColor
-        label.stringValue = text
-        var tip = status.up ? "Construct is running" : "Construct is not running"
-        if let c = status.cpu, let r = status.ram { tip += String(format: "\nCPU %.0f%%  ·  Memory %d%%", c, r) }
-        if !status.loaded.isEmpty { tip += "\nLoaded: " + status.loaded.joined(separator: ", ") }
-        light.toolTip = tip; label.toolTip = tip
+        let color: NSColor, text: String, icon: String
+        if let working { color = .systemYellow; text = working; icon = "half" }
+        else if status.up && status.ollama { color = .systemGreen; text = "Construct is running"; icon = "on" }
+        else if status.up { color = .systemOrange; text = "Construct is up, models are down"; icon = "half" }
+        else { color = .systemRed; text = "Construct is stopped"; icon = "off" }
+        item.button?.image = diamond(icon)
+        header.attributedTitle = dot(color, text)
+        var lines: [String] = []
+        if status.up, let c = status.cpu, let r = status.ram { lines.append(String(format: "CPU %.0f%%  ·  Memory %d%%", c, r)) }
+        if status.up { lines.append("Loaded: " + (status.loaded.isEmpty ? "no models" : status.loaded.joined(separator: ", "))) }
+        detail.isHidden = lines.isEmpty
+        detail.attributedTitle = NSAttributedString(string: lines.joined(separator: "\n"), attributes: [
+            .font: NSFont.menuFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])
+        item.button?.toolTip = text
         let idle = working == nil && !busy
-        buttons["open"]?.isEnabled = status.up
-        buttons["start"]?.isEnabled = idle && !status.up
-        buttons["stop"]?.isEnabled = idle && status.up
-        buttons["restart"]?.isEnabled = idle
+        items["open"]?.isEnabled = status.up
+        items["start"]?.isEnabled = idle && !status.up
+        items["stop"]?.isEnabled = idle && status.up
+        items["restart"]?.isEnabled = idle
     }
 
     // Runs a command off the main thread, then waits for Construct to answer (or stop).
@@ -221,7 +199,7 @@ final class Bar: NSObject, NSApplicationDelegate {
     @objc func stop() {
         let a = NSAlert()
         a.messageText = "Stop Construct and its models?"
-        a.informativeText = "It stays off, even after a restart, until you press Start (▶)."
+        a.informativeText = "It stays off, even after a restart, until you choose Start in the ◆ menu."
         a.addButton(withTitle: "Stop"); a.addButton(withTitle: "Cancel")
         a.alertStyle = .warning
         NSApp.activate(ignoringOtherApps: true)
@@ -232,7 +210,7 @@ final class Bar: NSObject, NSApplicationDelegate {
     @objc func restart() {
         let cmd = "launchctl kickstart -k gui/$(id -u)/local.construct.ollama && launchctl kickstart -k gui/$(id -u)/local.construct.server"
         run("Restarting…", cmd, expectUp: true) { code, _ in
-            if code != 0 { self.alert("Construct isn't set to run in the background", "Press Start (▶) first.") }
+            if code != 0 { self.alert("Construct isn't set to run in the background", "Choose Start in the ◆ menu first.") }
         }
     }
 
@@ -240,7 +218,7 @@ final class Bar: NSObject, NSApplicationDelegate {
         fetchStatus { s in
             self.status = s; self.paint()
             var lines: [String] = []
-            if !s.up { lines = ["Construct is not running.", "", "Press Start (▶) to start it."] }
+            if !s.up { lines = ["Construct is not running.", "", "Choose Start in the ◆ menu to start it."] }
             else {
                 lines.append("Ollama (models): " + (s.ollama ? "running" : "NOT running"))
                 lines.append("Models loaded: " + (s.loaded.isEmpty ? "none" : s.loaded.joined(separator: ", ")))
@@ -275,5 +253,7 @@ final class Bar: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 let bar = Bar()
 app.delegate = bar
-app.setActivationPolicy(.accessory)   // no Dock icon: the bar is the app
+app.setActivationPolicy(.accessory)   // no Dock icon: the menu bar icon is the app
 app.run()
+
+extension NSFont { var bold: NSFont { NSFontManager.shared.convert(self, toHaveTrait: .boldFontMask) } }

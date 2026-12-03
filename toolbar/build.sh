@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds "Construct Toolbar.app" (the floating bar) into toolbar/dist/.
+# Builds "Construct Toolbar.app" (the ◆ menu bar icon) into toolbar/dist/.
 #   toolbar/build.sh            build only
 #   toolbar/build.sh install    build, copy to /Applications and the Desktop, open at login
 #   toolbar/build.sh nologin    stop opening the toolbar at login
@@ -43,7 +43,7 @@ if [ "$1" = install ]; then
   rm -rf "/Applications/Construct Toolbar.app" ~/Desktop/"Construct Toolbar.app"
   cp -R "$APP" /Applications/ && cp -R "$APP" ~/Desktop/
   echo "installed in /Applications and on the Desktop"
-  # Open the toolbar once at each login (not kept alive, so ✕ closes it for the session).
+  # Open it once at each login (not kept alive, so "Hide this icon" lasts for the session).
   launchctl bootout gui/$(id -u)/local.construct.toolbar 2>/dev/null || true
   /usr/bin/python3 -c 'import plistlib,sys; plistlib.dump({"Label":"local.construct.toolbar","ProgramArguments":["/usr/bin/open","-a","/Applications/Construct Toolbar.app"],"RunAtLoad":True}, open(sys.argv[1],"wb"))' $LOGIN
   launchctl bootstrap gui/$(id -u) $LOGIN
