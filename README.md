@@ -185,7 +185,9 @@ npm run dist:win     # dist/Construct-Setup-<v>.exe (builds fine on the Mac)
 - `data/monitor_key` is a second key that can only read `GET /api/status` (Ollama up, models
   installed and loaded). Give it to monitoring tools instead of the main key.
 - The web page fits phone screens (the sidebar slides in from ☰). On a phone with Tailscale,
-  open `http://norms-macbook-air.tail0fd6df.ts.net:8800` and enter the access key once.
+  open `https://norms-macbook-air.tail0fd6df.ts.net` and enter the access key once. Use the
+  https address: phones only allow the microphone (voice to text) on https. Add it to the Home
+  Screen from there.
 
 ### Work mode in a web browser
 
@@ -194,9 +196,9 @@ you pick (list, read, search, write, edit; writes wait for Approve). A web page 
 commands or SSH; that needs the desktop app. Folder access needs **Chrome or Edge** on a secure
 address: `http://127.0.0.1:8800` on the Mac, or over Tailscale:
 
-    tailscale serve --bg --https=443 http://127.0.0.1:8800
+    tailscale serve --bg 8800
 
-which serves `https://norms-macbook-air.tail0fd6df.ts.net`. Requests through that address need
+(turned on; it survives restarts) which serves `https://norms-macbook-air.tail0fd6df.ts.net`. Requests through that address need
 the access key (the page asks for it once). The screens live in `static/work.js` and are shared
 with the desktop app; `static/webwork.js` is the browser agent.
 

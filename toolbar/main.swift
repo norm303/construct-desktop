@@ -221,7 +221,8 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 lines += ["", "This Mac:  http://127.0.0.1:8800",
                           "Home network:  http://\(ip.isEmpty ? "(no Wi-Fi)" : ip):8800",
                           "Home network (by name):  http://Norms-MacBook-Air.local:8800",
-                          "Tailscale:  http://norms-macbook-air.tail0fd6df.ts.net:8800"]
+                          "Tailscale (phone, away):  https://norms-macbook-air.tail0fd6df.ts.net",
+                          "Tailscale (desktop apps):  http://norms-macbook-air.tail0fd6df.ts.net:8800"]
             }
             let a = NSAlert()
             a.messageText = s.up ? "Construct is running" : "Construct is stopped"

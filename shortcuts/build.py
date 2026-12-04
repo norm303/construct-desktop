@@ -37,7 +37,8 @@ lines = [f"Construct: running", f"Ollama (models): {up(s.get('ollama'))}",
          "This Mac:  http://127.0.0.1:8800",
          "Home network:  http://" + (subprocess.run("ipconfig getifaddr en0 || ipconfig getifaddr en1", shell=True, capture_output=True, text=True).stdout.strip() or "(no Wi-Fi)") + ":8800",
          "Home network (by name):  http://Norms-MacBook-Air.local:8800",
-         "Tailscale:  http://norms-macbook-air.tail0fd6df.ts.net:8800"]
+         "Tailscale (phone, away):  https://norms-macbook-air.tail0fd6df.ts.net",
+         "Tailscale (desktop apps):  http://norms-macbook-air.tail0fd6df.ts.net:8800"]
 print("\n".join(lines))
 '''
 
