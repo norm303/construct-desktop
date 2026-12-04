@@ -15,9 +15,9 @@
       "description": "Quick answers, greetings, short lookups"
     },
     "general": {
-      "name": "qwen3:8b",
+      "name": "qwen3.5:9b",
       "think": false,
-      "description": "Everyday writing, explaining, summarizing"
+      "description": "Everyday writing, explaining, summarizing, general questions"
     },
     "code": {
       "name": "qwen2.5-coder:7b",
@@ -64,24 +64,19 @@
       },
       "description": "Largest model (20B). Loads alone and runs slower; pick it by hand for the hardest questions"
     },
-    "qwen3.5": {
-      "name": "qwen3.5:9b",
+    "qwen3-8b": {
+      "name": "qwen3:8b",
       "think": false,
       "auto": false,
-      "description": "Qwen 3.5 (9B): newest Qwen, strong at writing, code and tools"
-    },
-    "phi4": {
-      "name": "phi4:14b",
-      "think": false,
-      "auto": false,
-      "description": "Microsoft Phi-4 (14B): careful reasoning, math and analysis"
+      "description": "Qwen 3 (8B): the previous General model"
     },
     "medical": {
       "name": "medgemma2:e4b",
       "think": false,
-      "auto": false,
+      "auto": true,
       "vision": true,
-      "description": "Google MedGemma 2: health and clinical questions, reads medical images. Not a doctor"
+      "description": "Health and medicine: symptoms, conditions, medications, doses, test results, medical images",
+      "system": "You answer health and medical questions for an adult who wants real, specific information. Don't open with a disclaimer or say you can't give advice. Answer directly: likely causes, what helps, and clear signs that mean seeing a doctor or getting urgent care. End with one short line suggesting a clinician for diagnosis when it matters."
     },
     "llama3": {
       "name": "llama3:8b",

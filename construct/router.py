@@ -15,7 +15,22 @@ REASON_HINTS = re.compile(
     r"\b(prove|proof|derive|step[- ]by[- ]step|reason|think (hard|carefully)|puzzle|riddle|"
     r"probability|calculate|equation|integral|optimi[sz]e|trade-?offs?|strategy|plan out|"
     r"analy[sz]e|compare .* and|pros and cons|why does|root cause)\b", re.I)
+MEDICAL_HINTS = re.compile(
+    r"\b(symptoms?|diagnos\w*|medications?|medicines?|prescri\w+|dosages?|doses?|side effects?|"
+    r"mg|mcg|doctor|physician|nurse|clinic(al)?|hospital|patient|disease|infection|fever|rash|"
+    r"pain(ful)?|ache|nausea|vomit\w*|diarrh\w+|cough|headache|migraine|allerg\w+|asthma|"
+    r"diabet\w+|insulin|blood (pressure|sugar|test|work)|cholesterol|thyroid|cancer|tumou?r|"
+    r"heart (attack|rate|disease)|stroke|pregnan\w+|vaccin\w+|antibiotics?|ibuprofen|"
+    r"paracetamol|acetaminophen|x-?ray|mri|ct scan|ultrasound|lab results?|biopsy|"
+    r"surgery|injur\w+|fracture|sprain|wound|mole|lesion|skin condition|mental health|"
+    r"anxiety|depression|adhd|dementia)\b", re.I)
 SMALLTALK = re.compile(r"^\s*(hi|hello|hey|thanks|thank you|ok|okay|yo|sup|good (morning|night))\b", re.I)
+
+
+def is_medical(text: str) -> bool:
+    """A health question: two medical terms, or one in a short question."""
+    hits = len(MEDICAL_HINTS.findall(text))
+    return hits >= 2 or (hits == 1 and len(text) < 200)
 
 
 def heuristic(text: str) -> tuple[str | None, str]:
@@ -23,6 +38,8 @@ def heuristic(text: str) -> tuple[str | None, str]:
     if len(t) < 40 and SMALLTALK.match(t):
         return "fast", "small talk"
     code = len(CODE_HINTS.findall(t))
+    if code < 2 and "```" not in t and is_medical(t):
+        return "medical", "health question"
     reason = len(REASON_HINTS.findall(t))
     if "```" in t or code >= 3:
         return "code", "code detected"
@@ -57,6 +74,8 @@ async def route(ollama, config: dict, text: str, available: set[str] | None = No
     # Large "exclusive" models are never picked automatically: loading one unloads the rest.
     models = {k: v for k, v in config["models"].items() if v.get("auto", True)}
     choice, why = heuristic(text)
+    if choice not in models:          # e.g. the medical model isn't in Auto
+        choice, why = None, ""
     if choice is None and rcfg.get("use_classifier"):
         try:
             choice, why = await classify(ollama, models, rcfg, text)

@@ -53,8 +53,11 @@ sudo sysctl iogpu.wired_limit_mb=13312
 
 ## Routing
 
-`Auto` checks the message with fast rules (code, multi-step reasoning, small talk). If those
-can't tell, the 4B model classifies it. If the chosen model isn't installed, it falls back.
+`Auto` chooses among Fast, General (Qwen 3.5 9B), Code, Reasoning and Medical (MedGemma 2).
+Fast rules go first (small talk, code, multi-step reasoning, health questions); if those
+can't tell, the 4B model classifies it. A picture goes to Vision, or to Medical when the
+message is about health. Models with `"auto": false` are picked by hand only. If the chosen
+model isn't installed, it falls back. A route can add its own instructions with `"system"`.
 
 ## API
 

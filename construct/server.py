@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import DATA, ROOT, brain, load_config, rag, voice, web
 from .ollama import Ollama
-from .router import route
+from .router import is_medical, route
 from .store import Store
 
 config = load_config()
@@ -105,6 +105,10 @@ async def resolve(requested: str, text: str, has_images: bool = False) -> tuple[
     models = config["models"]
     req = (requested or "auto").removeprefix("construct-")
     vk = vision_route()
+    med = models.get("medical", {})
+    if (has_images and req in ("auto", "rag") and med.get("vision") and med.get("auto", True)
+            and med["name"] in await installed() and is_medical(text)):
+        return "medical", med["name"], med.get("think", False), "medical image"
     if has_images and vk and (req in ("auto", "rag") or not models.get(req, {}).get("vision", req == "custom")):
         why = "image attached" if req in ("auto", "rag") else f"image attached; {req} can't see images"
         return vk, models[vk]["name"], models[vk].get("think", False), why
@@ -374,6 +378,9 @@ async def chat(req: Request):
                 body.get("use_docs", False), body.get("doc_ids"),
                 keep_images=bool(config["models"].get(key, {}).get("vision")) or key == "custom",
                 use_brain=bool(body.get("brain")) and bool(store.setting("brain_folder", "")))
+            extra = config["models"].get(key, {}).get("system")    # a route's own instructions
+            if extra:
+                msgs[0]["content"] += "\n\n" + extra
             web_hits, offline = [], False
             if body.get("web"):
                 yield sse({"type": "status", "conv_id": cid, "text": "Searching the web…"})
