@@ -1,7 +1,7 @@
 {
   "name": "construct-desktop",
   "productName": "Construct",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Construct desktop: chat with your local models and let the work agent act on this PC and your network.",
   "main": "main.js",
   "author": "Construct",
