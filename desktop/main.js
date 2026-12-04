@@ -123,19 +123,68 @@ ipcMain.handle("agent:run", async (_e, task) => {
 });
 
 // ---------------------------------------------------------------- auto-updates
+// Mac: download the release zip, unpack it next to the temp files, then on "Restart to update"
+// a small script waits for this app to quit, replaces it, and opens the new one.
+async function macUpdate(version, status) {
+  const os = require("os"), { execFile } = require("child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "construct-update-"));
+  const zip = path.join(dir, "update.zip");
+  const url = `https://github.com/norm303/construct-desktop/releases/download/v${version}/Construct-${version}-arm64.zip`;
+  status({ state: "downloading", version });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`download failed (${r.status})`);
+  const total = +r.headers.get("content-length") || 0;
+  const out = fs.createWriteStream(zip);
+  let got = 0, last = -1;
+  for await (const chunk of r.body) {
+    out.write(chunk); got += chunk.length;
+    const pct = total ? Math.round(got / total * 100) : null;
+    if (pct !== last) { last = pct; status({ state: "downloading", version, percent: pct }); }
+  }
+  await new Promise(ok => out.end(ok));
+  await new Promise((ok, fail) => execFile("/usr/bin/ditto", ["-x", "-k", zip, dir], e => e ? fail(e) : ok()));
+  const fresh = path.join(dir, "Construct.app");
+  if (!fs.existsSync(fresh)) throw new Error("the update zip has no Construct.app");
+  status({ state: "ready", version });
+  return fresh;
+}
+
+function macInstall(fresh) {
+  const { spawn } = require("child_process");
+  const current = path.resolve(process.execPath, "../../..");     // …/Construct.app
+  if (!current.endsWith(".app")) return;
+  const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
+rm -rf "$1" && /usr/bin/ditto "$2" "$1" && /usr/bin/xattr -dr com.apple.quarantine "$1" 2>/dev/null
+/usr/bin/open "$1"`;
+  spawn("/bin/sh", ["-c", script, "sh", current, fresh], { detached: true, stdio: "ignore" }).unref();
+  app.quit();
+}
+
 function setupUpdates() {
   if (!app.isPackaged) return;     // only installed builds update
   const { autoUpdater } = require("electron-updater");
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // The Mac app is ad-hoc signed, and macOS's updater (Squirrel) refuses apps without an Apple
+  // developer signature. On the Mac, electron-updater only finds the new version; the zip is
+  // downloaded and swapped in by macUpdate() below.
+  const mac = process.platform === "darwin";
+  autoUpdater.autoDownload = !mac;
+  autoUpdater.autoInstallOnAppQuit = !mac;
   const status = s => win?.webContents.send("update:status", s);
-  autoUpdater.on("update-available", i => status({ state: "downloading", version: i.version }));
+  let macReady = null, macVersion = null;
+  if (mac) autoUpdater.on("update-available", i => {
+    if (macVersion === i.version) return;          // already fetched (or fetching) this one
+    macVersion = i.version;
+    macUpdate(i.version, status).then(r => { macReady = r; }).catch(e => {
+      macVersion = null; status({ state: "error", error: String(e.message || e).slice(0, 200) });
+    });
+  });
+  if (!mac) autoUpdater.on("update-available", i => status({ state: "downloading", version: i.version }));
   autoUpdater.on("download-progress", p => status({ state: "downloading", percent: Math.round(p.percent) }));
   autoUpdater.on("update-downloaded", i => status({ state: "ready", version: i.version }));
   autoUpdater.on("error", e => status({ state: "error", error: String(e.message || e).slice(0, 200) }));
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   setTimeout(check, 5000);
   setInterval(check, 4 * 60 * 60 * 1000);
-  ipcMain.handle("update:install", () => autoUpdater.quitAndInstall());
+  ipcMain.handle("update:install", () => mac ? macReady && macInstall(macReady) : autoUpdater.quitAndInstall());
   ipcMain.handle("update:check", check);
 }
