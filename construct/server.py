@@ -69,7 +69,7 @@ async def require_key(request: Request, call_next):
     # The page itself, its scripts and the installers hold no secrets; chats, documents and
     # models (everything under /api and /v1) need the key.
     path = request.url.path
-    public = path == "/" or path.startswith(("/static/", "/download"))
+    public = path in PUBLIC_PATHS or path.startswith(("/static/", "/download", "/apple-touch-icon"))
     if request.method != "OPTIONS" and not public and not no_key_needed(request.client and request.client.host, request.headers):
         sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
         monitor = request.method == "GET" and path == "/api/status" and hmac.compare_digest(sent, MONITOR_KEY)
@@ -256,6 +256,33 @@ async def remember(message: str) -> tuple[list[str], str]:
 @app.get("/")
 async def index():
     return FileResponse(ROOT / "static" / "index.html")
+
+
+# Phones look for icons at the top of the site when the page is added to the Home Screen
+# (/apple-touch-icon.png, /apple-touch-icon-120x120-precomposed.png, /favicon.ico ...).
+# These are public like the page itself; without them iOS draws a plain letter.
+PUBLIC_PATHS = {"/", "/favicon.ico", "/manifest.webmanifest"}
+
+
+@app.get("/favicon.ico")
+async def favicon():
+    return FileResponse(ROOT / "static" / "icon.png", media_type="image/png")
+
+
+@app.get("/apple-touch-icon{rest:path}")
+async def touch_icon(rest: str):
+    return FileResponse(ROOT / "static" / "apple-touch-icon.png", media_type="image/png")
+
+
+@app.get("/manifest.webmanifest")
+async def manifest():
+    return JSONResponse({
+        "name": "Construct", "short_name": "Construct", "start_url": "/", "scope": "/",
+        "display": "standalone", "background_color": "#2c2e3a", "theme_color": "#2c2e3a",
+        "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/static/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]},
+        media_type="application/manifest+json")
 
 
 def system_stats() -> dict:
