@@ -76,6 +76,13 @@
       "auto": false,
       "description": "Microsoft Phi-4 (14B): careful reasoning, math and analysis"
     },
+    "medical": {
+      "name": "medgemma2:e4b",
+      "think": false,
+      "auto": false,
+      "vision": true,
+      "description": "Google MedGemma 2: health and clinical questions, reads medical images. Not a doctor"
+    },
     "llama3": {
       "name": "llama3:8b",
       "think": false,
