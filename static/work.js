@@ -14,6 +14,9 @@ const TOOL_LABEL = {
 let WORK = null;          // the backend
 let work = null;          // the current agent reply block
 let labeled = false;      // model label shown once per task
+// Saving: every Work session is kept on the Construct server (its screen as a log of events,
+// plus the agent's own conversation so it can carry on), and listed in the sidebar.
+let workId = null, workLog = [], replaying = false;
 
 function setupWork(backend) {
   WORK = backend;
@@ -33,6 +36,8 @@ function setMode(mode) {
   $("#input").placeholder = w ? WORK.placeholder : "Message Construct… (paste or drop pictures too)";
   showFolder();
   if (w && !$("#workThread").children.length) workIntro();
+  $(".side-label").textContent = w ? "Work sessions" : "Recents";
+  w ? loadWorkList() : loadConversations().catch(() => {});
   $("#input").focus();
 }
 
@@ -52,7 +57,77 @@ function workIntro() {
   $("#introPick")?.addEventListener("click", () => $("#workFolder").click());
 }
 
-function newWork() { WORK.reset(); work = null; $("#workThread").innerHTML = ""; workIntro(); $("#input").focus(); }
+function newWork() {
+  WORK.reset(); work = null; workId = null; workLog = [];
+  $("#workThread").innerHTML = ""; workIntro(); loadWorkList(); $("#input").focus();
+}
+
+// ------------------------------------------------------------ saved sessions
+async function loadWorkList() {
+  if (state.mode !== "work") return;
+  const list = await (await api("/api/work")).json().catch(() => []);
+  $("#convList").innerHTML = list.length ? list.map(w =>
+    `<a href="#" data-work="${w.id}" class="${w.id === workId ? "active" : ""}" title="${esc(w.folder ? "Folder: " + w.folder : "")}"><span>🛠 ${esc(w.title)}</span>
+     <button class="del" data-delwork="${w.id}" title="Delete">✕</button></a>`).join("")
+    : `<div class="muted" style="padding:6px 8px">Finished tasks show up here.</div>`;
+}
+
+let saveTimer = 0;
+function saveWork(now) {
+  clearTimeout(saveTimer);
+  if (!workId || !workLog.length) return;
+  saveTimer = setTimeout(async () => {
+    const agent = await Promise.resolve(WORK.messages ? WORK.messages() : []).catch(() => []);
+    const first = !(await api("/api/work/" + workId).then(r => r.ok).catch(() => false));
+    await api("/api/work/" + workId, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder: WORK.folder().label || "", log: workLog, agent }) }).catch(() => {});
+    loadWorkList();
+    if (first) setTimeout(loadWorkList, 4000);    // the title comes a moment later
+  }, now ? 0 : 1500);
+}
+
+function logEvent(ev) {
+  if (replaying) return;
+  const last = workLog[workLog.length - 1];
+  if (last && last.type === ev.type && (ev.type === "content" || ev.type === "thinking")) last.text += ev.text;
+  else workLog.push({ ...ev });
+}
+
+async function openWork(id) {
+  if (state.busy) return;
+  const r = await api("/api/work/" + id);
+  if (!r.ok) return loadWorkList();
+  const w = await r.json();
+  await WORK.load?.(w.agent || []);
+  workId = id; workLog = w.log || []; work = null;
+  $("#workThread").innerHTML = "";
+  replaying = true;
+  try {
+    for (const ev of workLog) {
+      if (ev.type === "user") { addUser(ev.text, [], $("#workThread")); work = null; labeled = false; }
+      else if (ev.type !== "approval") onAgentEvent(ev);
+    }
+    if (work) work.finish(); work = null;
+    // Tools still waiting when the session was saved can't be approved any more.
+    $("#workThread").querySelectorAll(".tool-state:not(.s-done):not(.s-failed):not(.s-denied)").forEach(st => { st.textContent = "Not finished"; st.className = "tool-state"; });
+  } finally { replaying = false; setBusy(false); }
+  if (w.folder && w.folder !== WORK.folder().label)
+    $("#workThread").insertAdjacentHTML("beforeend", `<div class="hint muted" style="text-align:center">This session worked in “${esc(w.folder)}”. New steps use the folder chosen now: ${esc(WORK.folder().label || "none")}.</div>`);
+  loadWorkList(); scrollDown(true);
+}
+
+document.getElementById("convList").addEventListener("click", async e => {   // work.js loads before app.js defines $
+  const del = e.target.closest("[data-delwork]");
+  if (del) {
+    e.preventDefault(); e.stopPropagation();
+    if (!confirm("Delete this Work session?")) return;
+    await api("/api/work/" + del.dataset.delwork, { method: "DELETE" });
+    if (workId === del.dataset.delwork) newWork(); else loadWorkList();
+    return;
+  }
+  const a = e.target.closest("a[data-work]");
+  if (a) { e.preventDefault(); e.stopPropagation(); openWork(a.dataset.work); }
+}, true);
 
 async function sendWork() {
   const text = $("#input").value.trim();
@@ -61,9 +136,12 @@ async function sendWork() {
   $("#input").value = ""; $("#input").oninput();
   addUser(text, [], $("#workThread"));
   work = null; labeled = false;
+  if (!workId) workId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())).replace(/-/g, "").slice(0, 12);
+  workLog.push({ type: "user", text });
+  saveWork(true);
   setBusy(true);
   const r = await WORK.run(text);
-  if (r?.error) { block().error(r.error); endWork(); }
+  if (r?.error) { onAgentEvent({ type: "error", error: r.error }); }
 }
 
 // The current text block of the agent's reply; a new one starts after each tool.
@@ -74,6 +152,7 @@ function block() {
 function endWork() { if (work) work.finish(); work = null; setBusy(false); }
 
 function onAgentEvent(ev) {
+  logEvent(ev);
   switch (ev.type) {
     case "meta": if (!labeled) { labeled = true; block().meta({ route: ev.route, model: ev.model, reason: "" }); } break;
     case "thinking": block().think(ev.text); break;
@@ -85,6 +164,7 @@ function onAgentEvent(ev) {
     case "stopped": block().add("\n\n_Stopped._"); endWork(); break;
     case "error": block().error(ev.error); endWork(); break;
   }
+  if (!replaying) saveWork(["done", "stopped", "error"].includes(ev.type));
   scrollDown();
 }
 

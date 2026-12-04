@@ -81,11 +81,21 @@ by `setup.sh`), a natural-sounding voice model that runs on the Mac's CPU at abo
 Pick the voice and speed, or have every reply read automatically, in **Preferences & memory**.
 API: `POST /api/tts {"text", "voice", "speed"}` returns a WAV.
 
+## Rules, Second Brain and Memory folder (Preferences & memory)
+- **Rules**: instructions every model follows: chats, Work mode, the desktop agent and the API.
+- **Second Brain**: paste the path of the folder with your company and project files. Construct
+  indexes it (text, Markdown, code, PDF, DOCX) and checks for changes every 10 minutes. Tick
+  "🧠 Second Brain" under the message box to search it; answers cite the file.
+- **Memory folder**: .md and .txt notes Construct reads in every chat. It writes there only
+  when you ask ("remember that ..."), into `Construct memories.md`.
+
+If macOS blocks a folder (Documents, Desktop, iCloud), give Python Full Disk Access in
+System Settings > Privacy & Security, or use a folder elsewhere.
+
 ## Memory
-Construct keeps short facts about you (your setup, projects, preferences) and adds them to every
-chat. With automatic memory on, the fast model notes lasting facts from your messages (shown as
-"🧠 Remembered" under the reply). See, edit, add or delete them in **Preferences & memory**.
-Large-model chats skip it so the big model isn't pushed out of memory.
+Facts you ask Construct to remember are added to every chat. Without a memory folder they are
+kept in the app; see, edit, add or delete them in **Preferences & memory**. Automatic notes
+(without being asked) are off unless you turn them on there.
 
 ## Dark mode
 The ◐ button at the top right cycles Auto (follows the device), Light and Dark.

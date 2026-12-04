@@ -13,6 +13,8 @@ async function setupDesktop() {
   $("#openSettings").onclick = openSettings;
   setupWork({
     run: t => DESK.agent.run(t), stop: () => DESK.agent.stop(), reset: () => DESK.agent.reset(),
+    messages: () => DESK.agent.messages ? DESK.agent.messages() : [],
+    load: m => DESK.agent.load ? DESK.agent.load(m) : DESK.agent.reset(),
     approve: (id, a) => DESK.agent.approve(id, a), onEvent: cb => DESK.agent.onEvent(cb),
     folder: () => ({ label: desk.workFolder, title: "Work folder: " + desk.workFolder + " (click to change)", root: desk.workFolder }),
     pickFolder: async () => { const f = await DESK.pickFolder(); if (f) desk = await DESK.saveSettings({ workFolder: f }); return !!f; },

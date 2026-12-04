@@ -354,6 +354,8 @@ async function setupWebWork() {
       return null;
     },
     stop: () => agent.stop(), reset: () => agent.reset(),
+    messages: () => agent.messages,
+    load: m => { agent.reset(); agent.messages = Array.isArray(m) ? m : []; },
     approve: (id, a) => agent.approve(id, a),
     onEvent: cb => { listener = cb; },
   });

@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld("constructDesktop", {
     run: task => ipcRenderer.invoke("agent:run", task),
     stop: () => ipcRenderer.invoke("agent:stop"),
     reset: () => ipcRenderer.invoke("agent:reset"),
+    messages: () => ipcRenderer.invoke("agent:messages"),
+    load: msgs => ipcRenderer.invoke("agent:load", msgs),
     approve: (id, answer) => ipcRenderer.invoke("agent:approve", id, answer),
     onEvent: cb => ipcRenderer.on("agent:event", (_e, ev) => cb(ev)),
   },

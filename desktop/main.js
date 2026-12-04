@@ -91,7 +91,10 @@ ipcMain.handle("dialog:file", async () => {
 // ---------------------------------------------------------------- agent IPC
 function send(ev) { win?.webContents.send("agent:event", ev); }
 
-ipcMain.handle("agent:reset", () => { agent?.stop(); agent = null; });
+let restoreMessages = null;        // a saved Work session's agent conversation, used by the next run
+ipcMain.handle("agent:reset", () => { agent?.stop(); agent = null; restoreMessages = null; });
+ipcMain.handle("agent:messages", () => agent?.messages || restoreMessages || []);
+ipcMain.handle("agent:load", (_e, msgs) => { agent?.stop(); agent = null; restoreMessages = Array.isArray(msgs) && msgs.length ? msgs : null; });
 ipcMain.handle("agent:stop", () => {
   agent?.stop();
   for (const [, p] of pendingApprovals) p("no");
@@ -118,6 +121,7 @@ ipcMain.handle("agent:run", async (_e, task) => {
       send({ type: "approval", ...req });
     }) });
   else { agent.tools = tools; agent.model = settings.agentModel || "general"; }
+  if (restoreMessages) { agent.messages = restoreMessages; restoreMessages = null; }
   agent.run(task);   // events stream to the window; don't block the IPC call
   return { ok: true };
 });

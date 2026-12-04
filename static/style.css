@@ -223,6 +223,10 @@ body.no-voice .act-speak { display: none; }
 #pMemList { max-height: 40vh; overflow-y: auto; }
 #prefsDlg input[type=range] { flex: 1; }
 #prefsDlg .row .btn { white-space: nowrap; }
+#prefsDlg .row { display: flex; gap: 6px; }
+#prefsDlg .row input { flex: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 5px 8px; font-size: 14px; min-width: 0; }
+#pRules { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; font: 14px/1.45 var(--sans); resize: vertical; }
+.row-end { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 6px; }
 
 /* phones: the sidebar slides over the page instead of taking room beside it */
 @media (max-width: 760px) {

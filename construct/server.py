@@ -3,6 +3,7 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import re
 import platform
 import secrets
 import time
@@ -15,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import DATA, ROOT, load_config, rag, voice, web
+from . import DATA, ROOT, brain, load_config, rag, voice, web
 from .ollama import Ollama
 from .router import route
 from .store import Store
@@ -115,25 +116,41 @@ async def resolve(requested: str, text: str, has_images: bool = False) -> tuple[
     return "custom", requested, False, "chosen"
 
 
+def rules_message() -> str | None:
+    rules = (store.setting("rules", "") or "").strip()
+    return ("The user's rules. Always follow them, in every answer and every task:\n" + rules) if rules else None
+
+
 def memory_message() -> str | None:
     if not store.setting("memory_on", True):
         return None
+    parts = []
     mems = store.memories()[-60:]
-    if not mems:
+    if mems:
+        parts.append("What you remember about the user from earlier chats:\n"
+                     + "\n".join(f"- {m['text']}" for m in mems))
+    notes, _ = brain.memory_text(store.setting("memory_folder", ""))
+    if notes:
+        parts.append("The user's memory files (their own notes about themselves, their company and "
+                     "projects):\n" + notes)
+    if not parts:
         return None
-    return ("What you remember about the user from earlier chats (use it when relevant; "
-            "don't mention it unless it helps):\n" + "\n".join(f"- {m['text']}" for m in mems))
+    return "\n\n".join(parts) + "\n\nUse this when relevant; don't mention it unless it helps."
+
+
+def system_prompt(base: str = SYSTEM, memory: bool = True) -> str:
+    extra = [m for m in (rules_message(), memory_message() if memory else None) if m]
+    return "\n\n".join([base] + extra)
 
 
 async def build_messages(history: list[dict], question: str, use_docs: bool, doc_ids=None,
-                         keep_images: bool = True):
+                         keep_images: bool = True, use_brain: bool = False):
     sources = []
-    msgs = [{"role": "system", "content": SYSTEM}]
-    if mem := memory_message():
-        msgs[0]["content"] += "\n\n" + mem
-    if use_docs:
+    msgs = [{"role": "system", "content": system_prompt()}]
+    where = tuple(s for s, on in (("upload", use_docs), ("brain", use_brain)) if on)
+    if where:
         try:
-            sources = await rag.retrieve(ollama, store, config, question, doc_ids)
+            sources = await rag.retrieve(ollama, store, config, question, doc_ids, where)
         except Exception:
             sources = []
         if sources:
@@ -190,12 +207,16 @@ Already known:
 {known}"""
 
 
-async def remember(message: str) -> list[str]:
-    """Saves lasting facts about the user from their message (when automatic memory is on)."""
-    if not (store.setting("memory_on", True) and store.setting("auto_memory", True)):
-        return []
-    if len(message) < 12:
-        return []
+async def remember(message: str) -> tuple[list[str], str]:
+    """Saves lasting facts about the user from their message. When the user asks to remember
+    something and a Memory folder is set, it goes into that folder; otherwise into Construct's
+    own list (automatic notes only when automatic memory is on)."""
+    asked = bool(brain.ASK_TO_REMEMBER.search(message))
+    folder = store.setting("memory_folder", "")
+    if not store.setting("memory_on", True) or len(message) < 12:
+        return [], ""
+    if not asked and not store.setting("auto_memory", False):
+        return [], ""
     known = "\n".join(f"- {m['text']}" for m in store.memories()[-60:]) or "(nothing yet)"
     schema = {"type": "object", "properties": {"facts": {"type": "array", "items": {"type": "string"}}},
               "required": ["facts"]}
@@ -208,13 +229,27 @@ async def remember(message: str) -> list[str]:
         facts = [f.strip() for f in json.loads(out).get("facts", []) if isinstance(f, str) and 8 < len(f.strip()) < 300]
     except Exception:
         return []
+    # The small model sometimes invents details. Keep a fact only if its names and numbers
+    # (capitalised words after the first, and anything with a digit) are in the message.
+    def grounded(f):
+        low = message.lower()
+        words = re.findall(r"[A-Za-z0-9$][\w$.,'-]*", f)
+        key = [w.strip(".,") for i, w in enumerate(words) if (i > 0 and w[0].isupper()) or any(c.isdigit() for c in w)]
+        return all(k.lower() in low for k in key)
+    facts = [f for f in facts if grounded(f)]
     have = {m["text"].lower() for m in store.memories()}
+    if asked and folder:
+        try:
+            brain.write_memory(folder, facts[:5])
+            return facts[:5], "memory folder"
+        except Exception as e:
+            print("memory folder write failed:", e)
     saved = []
     for f in facts[:3]:
         if f.lower() not in have:
-            store.add_memory(f, "auto")
+            store.add_memory(f, "you" if asked else "auto")
             saved.append(f)
-    return saved
+    return saved, "Construct"
 
 
 # ---------------------------------------------------------------- UI + app API
@@ -310,7 +345,8 @@ async def chat(req: Request):
             msgs, sources = await build_messages(
                 history + [{"role": "user", "content": question, "images": images}], question,
                 body.get("use_docs", False), body.get("doc_ids"),
-                keep_images=bool(config["models"].get(key, {}).get("vision")) or key == "custom")
+                keep_images=bool(config["models"].get(key, {}).get("vision")) or key == "custom",
+                use_brain=bool(body.get("brain")) and bool(store.setting("brain_folder", "")))
             web_hits = []
             if body.get("web"):
                 yield sse({"type": "status", "conv_id": cid, "text": "Searching the web…"})
@@ -347,9 +383,9 @@ async def chat(req: Request):
                                "web": web_links})
             yield sse({"type": "done", "stats": stats})
             if not config["models"].get(key, {}).get("exclusive"):
-                saved = await remember(question)
+                saved, where = await remember(question)
                 if saved:
-                    yield sse({"type": "memory", "saved": saved})
+                    yield sse({"type": "memory", "saved": saved, "where": where})
             # Skip the title model after a large one, so it isn't evicted from memory.
             if first and not config["models"].get(key, {}).get("exclusive"):
                 await make_title(cid, question)
@@ -387,7 +423,7 @@ async def delete_doc(did: str):
 @app.get("/api/memory")
 async def memory_list():
     return {"memories": store.memories(), "memory_on": store.setting("memory_on", True),
-            "auto_memory": store.setting("auto_memory", True)}
+            "auto_memory": store.setting("auto_memory", False)}
 
 
 @app.post("/api/memory")
@@ -416,6 +452,101 @@ async def memory_settings(req: Request):
     for k in ("memory_on", "auto_memory"):
         if k in body:
             store.set_setting(k, bool(body[k]))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- rules + folders
+SETTING_KEYS = {"rules": str, "brain_folder": str, "memory_folder": str}
+
+
+@app.get("/api/settings")
+async def get_settings():
+    out = {k: store.setting(k, "") for k in SETTING_KEYS}
+    _, mem_err = brain.memory_text(out["memory_folder"])
+    mem_files = 0
+    if out["memory_folder"] and not mem_err:
+        from pathlib import Path
+        mem_files = sum(1 for p in Path(out["memory_folder"]).expanduser().rglob("*") if p.suffix.lower() in (".md", ".txt"))
+    return {**out, "brain": {**brain.state, "indexed": len(store.documents("brain"))},
+            "memory": {"files": mem_files, "error": mem_err}}
+
+
+@app.put("/api/settings")
+async def put_settings(req: Request):
+    body = await req.json()
+    for k, kind in SETTING_KEYS.items():
+        if k in body:
+            v = kind(body[k] or "").strip()
+            if k.endswith("_folder"):
+                v = v.strip("'\"")             # pasted paths often come quoted
+            store.set_setting(k, v)
+    if "brain_folder" in body:
+        asyncio.create_task(brain.index(ollama, store, config, store.setting("brain_folder", "")))
+    return await get_settings()
+
+
+@app.post("/api/brain/reindex")
+async def brain_reindex():
+    asyncio.create_task(brain.index(ollama, store, config, store.setting("brain_folder", "")))
+    return {"ok": True}
+
+
+async def brain_loop():
+    """Keeps the Second Brain index current: at start, then every 10 minutes."""
+    await asyncio.sleep(20)
+    while True:
+        if store.setting("brain_folder", ""):
+            await brain.index(ollama, store, config, store.setting("brain_folder", ""))
+        await asyncio.sleep(600)
+
+
+@app.on_event("startup")
+async def _start_brain():
+    asyncio.create_task(brain_loop())
+
+
+# ---------------------------------------------------------------- Work sessions
+@app.get("/api/work")
+async def work_list():
+    return store.work_sessions()
+
+
+@app.get("/api/work/{wid}")
+async def work_get(wid: str):
+    w = store.work_session(wid)
+    if not w:
+        raise HTTPException(404)
+    return w
+
+
+@app.put("/api/work/{wid}")
+async def work_put(wid: str, req: Request):
+    b = await req.json()
+    first = not store.work_session(wid)
+    task = next((e.get("text", "") for e in b.get("log", []) if e.get("type") == "user"), "") or "Work"
+    store.save_work(wid, task[:50], b.get("folder", ""), b.get("log", []), b.get("agent", []))
+    if first:
+        asyncio.create_task(title_work(wid, task))
+    return {"ok": True}
+
+
+async def title_work(wid, task):
+    try:
+        t = await asyncio.wait_for(ollama.chat(
+            config["models"]["fast"]["name"],
+            [{"role": "user", "content": "Write a 3-6 word title for this task. Reply with the "
+              f"title only, no quotes.\n\n{task[:500]}"}],
+            options={"temperature": 0.2, "num_predict": 20}), 20)
+        t = t.strip().strip('"').splitlines()[0][:60]
+        if t:
+            store.rename_work(wid, t)
+    except Exception:
+        pass
+
+
+@app.delete("/api/work/{wid}")
+async def work_delete(wid: str):
+    store.delete_work(wid)
     return {"ok": True}
 
 
@@ -476,7 +607,9 @@ async def v1_chat(req: Request):
         if hits:
             msgs.insert(0, {"role": "system", "content": rag.context_message(hits)})
     if not any(m["role"] == "system" for m in msgs):
-        msgs.insert(0, {"role": "system", "content": SYSTEM})
+        msgs.insert(0, {"role": "system", "content": system_prompt(memory=False)})
+    elif rules := rules_message():
+        msgs.insert(0, {"role": "system", "content": rules})
 
     opts = await prepare(key, model)
     opts |= {k2: body[k1] for k1, k2 in (("temperature", "temperature"), ("top_p", "top_p"),
@@ -529,6 +662,10 @@ async def llm(req: Request):
     tools?, options?}. Streams NDJSON: a {"meta": ...} line, then Ollama's own chunks."""
     body = await req.json()
     msgs = body.get("messages", [])
+    extra = "\n\n".join(m for m in (rules_message(), memory_message()) if m)
+    if extra:
+        at = 1 if msgs and msgs[0].get("role") == "system" else 0
+        msgs = msgs[:at] + [{"role": "system", "content": extra}] + msgs[at:]
     last_user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
     key, model, think, why = await resolve(body.get("model", "auto"), last_user)
     opts = await prepare(key, model)

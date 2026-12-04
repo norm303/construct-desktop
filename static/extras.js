@@ -88,9 +88,22 @@ document.addEventListener("pointerdown", function unlock() {
 async function openPrefs() {
   const dlg = document.querySelector("#prefsDlg");
   const mem = await (await api("/api/memory")).json().catch(() => ({ memories: [] }));
+  const cfg = await (await api("/api/settings")).json().catch(() => ({}));
   const t = localStorage.theme || "auto";
   const voices = Object.entries(VOICE.list);
   document.querySelector("#prefsBody").innerHTML = `
+    <h3>Rules</h3>
+    <p class="muted">Every model follows these in chats, Work mode and the API (one rule per line works well).</p>
+    <textarea id="pRules" rows="5" placeholder="e.g. Use US units. Keep answers short unless I ask for detail.">${esc(cfg.rules || "")}</textarea>
+    <div class="row-end"><span class="muted" id="pRulesSaved"></span><button class="btn primary" type="button" id="pRulesSave">Save rules</button></div>
+    <h3>Second Brain</h3>
+    <p class="muted">The folder with your company and project files. Construct indexes it on the Mac and searches it when <b>🧠 Second Brain</b> is on under the message box. Paste the folder's path (in Finder: right-click the folder, hold Option, choose “Copy … as Pathname”).</p>
+    <div class="row"><input id="pBrain" placeholder="/Users/you/Second Brain" value="${esc(cfg.brain_folder || "")}"><button class="btn" type="button" id="pBrainSave">Save</button></div>
+    <p class="muted" id="pBrainState"></p>
+    <h3>Memory folder</h3>
+    <p class="muted">Memory notes (.md and .txt) Construct reads in every chat. It writes here only when you ask (“remember that …”), into <code>Construct memories.md</code>.</p>
+    <div class="row"><input id="pMemDir" placeholder="/Users/you/Memory" value="${esc(cfg.memory_folder || "")}"><button class="btn" type="button" id="pMemDirSave">Save</button></div>
+    <p class="muted" id="pMemDirState"></p>
     <h3>Appearance</h3>
     <div class="seg" id="pTheme">${THEMES.map(x => `<button type="button" data-t="${x}" class="${x === t ? "on" : ""}">${{ auto: "◐ Auto", light: "☀︎ Light", dark: "☾ Dark" }[x]}</button>`).join("")}</div>
     <h3>Read aloud</h3>
@@ -103,7 +116,7 @@ async function openPrefs() {
     <h3>Memory</h3>
     <p class="muted">Construct remembers these about you and uses them in every chat. Turn on automatic memory and it notes lasting facts you mention, like your setup or projects.</p>
     <label class="check"><input type="checkbox" id="pMemOn" ${mem.memory_on !== false ? "checked" : ""}> Use memory in chats</label>
-    <label class="check"><input type="checkbox" id="pMemAuto" ${mem.auto_memory !== false ? "checked" : ""}> Remember things automatically</label>
+    <label class="check"><input type="checkbox" id="pMemAuto" ${mem.auto_memory ? "checked" : ""}> Also note things automatically (without being asked)</label>
     <form id="pMemAdd" class="mem-add"><input id="pMemText" placeholder="Add something to remember… (e.g. I prefer short answers)"><button class="btn" type="submit">Add</button></form>
     <ul class="list" id="pMemList">${memRows(mem.memories)}</ul>
     <div class="dlg-foot"><span class="spacer"></span><button class="btn primary" type="button" data-done>Done</button></div>`;
@@ -120,6 +133,26 @@ async function openPrefs() {
     q("#pTry").onclick = () => speak("Hi! This is how I'll sound when I read my replies to you.");
     q("#pAuto").onchange = e => localStorage.autoRead = e.target.checked ? "1" : "0";
   }
+  const putSettings = async b => {
+    const r = await api("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    const c = await r.json(); showFolders(c); return c;
+  };
+  function showFolders(c) {
+    const b = c.brain || {};
+    q("#pBrainState").innerHTML = !c.brain_folder ? "" : b.error ? `<span class="bad">⚠ ${esc(b.error)}</span>`
+      : b.running ? `Indexing… ${b.done} of ${b.todo} new or changed files${b.current ? ` (${esc(b.current)})` : ""}`
+      : `✓ ${b.indexed} files indexed. Changes are picked up every 10 minutes. <button class="linkish" type="button" id="pReindex">Check now</button>`;
+    q("#pMemDirState").innerHTML = !c.memory_folder ? "" : c.memory.error ? `<span class="bad">⚠ ${esc(c.memory.error)}</span>`
+      : `✓ ${c.memory.files} memory file${c.memory.files === 1 ? "" : "s"} read into every chat.`;
+    $("#useBrain").closest("label").hidden = !c.brain_folder;
+    clearTimeout(showFolders.t);
+    if (b.running && dlg.open) showFolders.t = setTimeout(async () => showFolders(await (await api("/api/settings")).json()), 1500);
+  }
+  showFolders(cfg);
+  q("#pRulesSave").onclick = async () => { await putSettings({ rules: q("#pRules").value }); q("#pRulesSaved").textContent = "Saved ✓"; setTimeout(() => q("#pRulesSaved").textContent = "", 2000); };
+  q("#pBrainSave").onclick = () => putSettings({ brain_folder: q("#pBrain").value });
+  q("#pMemDirSave").onclick = () => putSettings({ memory_folder: q("#pMemDir").value });
+  q("#pBrainState").onclick = async e => { if (e.target.id === "pReindex") { await api("/api/brain/reindex", { method: "POST" }); setTimeout(async () => showFolders(await (await api("/api/settings")).json()), 500); } };
   const putMem = b => api("/api/memory/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   q("#pMemOn").onchange = e => putMem({ memory_on: e.target.checked });
   q("#pMemAuto").onchange = e => putMem({ auto_memory: e.target.checked });
@@ -159,6 +192,9 @@ async function setupExtras() {
   $("#openPrefs").onclick = openPrefs;
   $("#useWeb").checked = localStorage.useWeb === "1";
   $("#useWeb").onchange = e => localStorage.useWeb = e.target.checked ? "1" : "0";
+  $("#useBrain").checked = localStorage.useBrain !== "0";
+  $("#useBrain").onchange = e => localStorage.useBrain = e.target.checked ? "1" : "0";
+  api("/api/settings").then(r => r.json()).then(c => $("#useBrain").closest("label").hidden = !c.brain_folder).catch(() => {});
   try {
     const v = await (await api("/api/voices")).json();
     VOICE.list = v.voices || {}; VOICE.available = !!v.available;

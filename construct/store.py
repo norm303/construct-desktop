@@ -23,6 +23,8 @@ CREATE INDEX IF NOT EXISTS chunks_doc ON chunks(doc_id);
 CREATE TABLE IF NOT EXISTS memories (
   id TEXT PRIMARY KEY, text TEXT, source TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS work_sessions (
+  id TEXT PRIMARY KEY, title TEXT, folder TEXT, log TEXT, agent TEXT, created REAL, updated REAL);
 """
 
 
@@ -31,6 +33,12 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        # Second Brain files are documents too, marked by source and remembered by path.
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(documents)")}
+        for col, kind in (("source", "TEXT DEFAULT 'upload'"), ("path", "TEXT"), ("mtime", "REAL")):
+            if col not in cols:
+                self.db.execute(f"ALTER TABLE documents ADD COLUMN {col} {kind}")
+        self.db.commit()
         self._vec_cache = None
 
     # ---- conversations ----
@@ -69,10 +77,12 @@ class Store:
         self.db.commit()
 
     # ---- documents ----
-    def add_document(self, name, text, chunks: list[str], vecs: list[list[float]]) -> str:
+    def add_document(self, name, text, chunks: list[str], vecs: list[list[float]],
+                     source="upload", path=None, mtime=None) -> str:
         did = uuid.uuid4().hex[:12]
-        self.db.execute("INSERT INTO documents VALUES (?,?,?,?,?)",
-                        (did, name, len(text), len(chunks), time.time()))
+        self.db.execute("INSERT INTO documents (id, name, chars, chunks, created, source, path, mtime) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (did, name, len(text), len(chunks), time.time(), source, path, mtime))
         self.db.executemany("INSERT INTO chunks (doc_id, idx, text, vec) VALUES (?,?,?,?)",
                             [(did, i, c, np.asarray(v, np.float32).tobytes())
                              for i, (c, v) in enumerate(zip(chunks, vecs))])
@@ -80,8 +90,14 @@ class Store:
         self._vec_cache = None
         return did
 
-    def documents(self):
-        return [dict(r) for r in self.db.execute("SELECT * FROM documents ORDER BY created DESC")]
+    def documents(self, source="upload"):
+        return [dict(r) for r in self.db.execute(
+            "SELECT * FROM documents WHERE COALESCE(source,'upload')=? ORDER BY created DESC", (source,))]
+
+    def brain_files(self) -> dict:
+        """path -> (doc id, mtime) for every indexed Second Brain file."""
+        return {r["path"]: (r["id"], r["mtime"]) for r in self.db.execute(
+            "SELECT id, path, mtime FROM documents WHERE source='brain'")}
 
     def delete_document(self, did):
         self.db.execute("DELETE FROM chunks WHERE doc_id=?", (did,))
@@ -89,11 +105,12 @@ class Store:
         self.db.commit()
         self._vec_cache = None
 
-    def search(self, qvec: list[float], k: int, doc_ids: list[str] | None = None):
+    def search(self, qvec: list[float], k: int, doc_ids: list[str] | None = None,
+               sources: tuple = ("upload",)):
         if self._vec_cache is None:
             rows = self.db.execute(
-                "SELECT c.id, c.doc_id, c.text, c.vec, d.name FROM chunks c "
-                "JOIN documents d ON d.id = c.doc_id").fetchall()
+                "SELECT c.id, c.doc_id, c.text, c.vec, d.name, COALESCE(d.source,'upload') AS source, d.path "
+                "FROM chunks c JOIN documents d ON d.id = c.doc_id").fetchall()
             if not rows:
                 return []
             mat = np.stack([np.frombuffer(r["vec"], np.float32) for r in rows])
@@ -103,11 +120,11 @@ class Store:
         q = np.asarray(qvec, np.float32)
         q /= np.linalg.norm(q) + 1e-9
         scores = mat @ q
-        if doc_ids:
-            mask = np.array([r["doc_id"] in doc_ids for r in rows])
-            scores = np.where(mask, scores, -1)
+        mask = np.array([r["source"] in sources and (not doc_ids or r["doc_id"] in doc_ids) for r in rows])
+        scores = np.where(mask, scores, -1)
         top = np.argsort(-scores)[:k]
         return [{"doc": rows[i]["name"], "doc_id": rows[i]["doc_id"], "text": rows[i]["text"],
+                 "source": rows[i]["source"], "path": rows[i]["path"],
                  "score": float(scores[i])} for i in top if scores[i] > -1]
 
     # ---- memory: facts about the user, added to every chat ----
@@ -135,4 +152,31 @@ class Store:
 
     def set_setting(self, key, value):
         self.db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value)))
+        self.db.commit()
+
+    # ---- Work mode sessions (the screen's log and the agent's own messages) ----
+    def work_sessions(self):
+        return [dict(r) for r in self.db.execute(
+            "SELECT id, title, folder, created, updated FROM work_sessions ORDER BY updated DESC LIMIT 200")]
+
+    def work_session(self, wid):
+        r = self.db.execute("SELECT * FROM work_sessions WHERE id=?", (wid,)).fetchone()
+        if not r:
+            return None
+        return {**dict(r), "log": json.loads(r["log"] or "[]"), "agent": json.loads(r["agent"] or "[]")}
+
+    def save_work(self, wid, title, folder, log, agent):
+        now = time.time()
+        old = self.db.execute("SELECT created, title FROM work_sessions WHERE id=?", (wid,)).fetchone()
+        self.db.execute("INSERT OR REPLACE INTO work_sessions VALUES (?,?,?,?,?,?,?)",
+                        (wid, (old and old["title"]) or title, folder, json.dumps(log), json.dumps(agent),
+                         old["created"] if old else now, now))
+        self.db.commit()
+
+    def rename_work(self, wid, title):
+        self.db.execute("UPDATE work_sessions SET title=? WHERE id=?", (title, wid))
+        self.db.commit()
+
+    def delete_work(self, wid):
+        self.db.execute("DELETE FROM work_sessions WHERE id=?", (wid,))
         self.db.commit()

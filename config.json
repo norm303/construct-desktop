@@ -32,9 +32,8 @@
     "vision": {
       "name": "gemma4:12b",
       "think": false,
-      "auto": false,
       "vision": true,
-      "description": "Reads images; used automatically when you attach a picture"
+      "description": "Image analysis (Gemma 4 12B)"
     },
     "code-14b": {
       "name": "qwen2.5-coder:14b",
@@ -63,6 +62,36 @@
         "num_ctx": 4096
       },
       "description": "Largest model (20B). Loads alone and runs slower; pick it by hand for the hardest questions"
+    },
+    "llama3": {
+      "name": "llama3:8b",
+      "think": false,
+      "description": "General-purpose model for everyday tasks"
+    },
+    "mixtral": {
+      "name": "mixtral:8x7b",
+      "think": true,
+      "description": "Mixture-of-Experts model for complex reasoning"
+    },
+    "phi": {
+      "name": "phi3:3.8b",
+      "think": false,
+      "description": "Lightweight model for quick responses"
+    },
+    "tiny": {
+      "name": "tinyllama:1.1b",
+      "think": false,
+      "description": "Ultra-lightweight model for simple tasks"
+    },
+    "guanaco": {
+      "name": "guanaco:6.7b",
+      "think": false,
+      "description": "Chat-tuned model for dialogue and instruction-following"
+    },
+    "code": {
+      "name": "codellama:7b",
+      "think": false,
+      "description": "Code generation and refactoring (7B version)"
     }
   },
   "embed_model": "nomic-embed-text",

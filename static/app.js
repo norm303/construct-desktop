@@ -76,12 +76,14 @@ function renderModels() {
 
 // ------------------------------------------------------------ conversations
 async function loadConversations() {
+  if (state.mode === "work") return loadWorkList();
   const list = await (await api("/api/conversations")).json();
   $("#convList").innerHTML = list.map(c =>
     `<a href="#${c.id}" data-id="${c.id}" class="${c.id === state.conv ? "active" : ""}"><span>${esc(c.title)}</span>
      <button class="del" data-del="${c.id}" title="Delete">✕</button></a>`).join("");
 }
 $("#convList").onclick = async e => {
+  if (state.mode === "work") return;
   const del = e.target.closest("[data-del]");
   if (del) {
     e.preventDefault();
@@ -225,7 +227,7 @@ async function send() {
   try {
     const r = await api("/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: state.abort.signal,
-      body: JSON.stringify({ conv_id: state.conv, message: text, images, model: $("#modelSelect").value, use_docs: $("#useDocs").checked, web: $("#useWeb").checked }),
+      body: JSON.stringify({ conv_id: state.conv, message: text, images, model: $("#modelSelect").value, use_docs: $("#useDocs").checked, web: $("#useWeb").checked, brain: $("#useBrain").checked && !$("#useBrain").closest("label").hidden }),
     });
     if (!r.ok) throw new Error(await r.text());
     const reader = r.body.getReader(), dec = new TextDecoder();

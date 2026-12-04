@@ -2,6 +2,7 @@
 import io
 from pathlib import Path
 
+INDEX_EXT = {".pdf", ".docx"}   # plus TEXT_EXT: what the Second Brain indexer reads
 TEXT_EXT = {".txt", ".md", ".markdown", ".csv", ".json", ".py", ".js", ".ts", ".html", ".css",
             ".yaml", ".yml", ".toml", ".sql", ".sh", ".rs", ".go", ".java", ".c", ".cpp", ".h",
             ".swift", ".rb", ".php", ".xml", ".log", ".ini", ".tsx", ".jsx"}
@@ -43,7 +44,7 @@ def chunk(text: str, size: int, overlap: int) -> list[str]:
     return chunks
 
 
-async def ingest(ollama, store, config, filename: str, data: bytes) -> dict:
+async def ingest(ollama, store, config, filename: str, data: bytes, **where) -> dict:
     text = extract_text(filename, data)
     rc = config["rag"]
     parts = chunk(text, rc["chunk_chars"], rc["chunk_overlap"])
@@ -53,21 +54,22 @@ async def ingest(ollama, store, config, filename: str, data: bytes) -> dict:
     for i in range(0, len(parts), 32):
         vecs += await ollama.embed(config["embed_model"],
                                    [f"search_document: {p}" for p in parts[i:i + 32]])
-    did = store.add_document(filename, text, parts, vecs)
+    did = store.add_document(filename, text, parts, vecs, **where)
     return {"id": did, "name": filename, "chunks": len(parts), "chars": len(text)}
 
 
-async def retrieve(ollama, store, config, question: str, doc_ids=None) -> list[dict]:
+async def retrieve(ollama, store, config, question: str, doc_ids=None, sources=("upload",)) -> list[dict]:
     rc = config["rag"]
-    if not store.documents():
+    if not any(store.documents(s) for s in sources):
         return []
     [qv] = await ollama.embed(config["embed_model"], [f"search_query: {question}"])
-    hits = store.search(qv, rc["top_k"], doc_ids)
+    hits = store.search(qv, rc["top_k"], doc_ids, sources)
     return [h for h in hits if h["score"] >= rc["min_score"]]
 
 
 def context_message(hits: list[dict]) -> str:
-    blocks = "\n\n".join(f"[{i+1}] (from {h['doc']})\n{h['text']}" for i, h in enumerate(hits))
-    return ("Use the following excerpts from the user's documents when they are relevant. "
+    blocks = "\n\n".join(f"[{i+1}] (from {h.get('path') or h['doc']})\n{h['text']}" for i, h in enumerate(hits))
+    return ("Use the following excerpts from the user's documents and Second Brain (their "
+            "company and project files) when they are relevant. "
             "Cite them as [1], [2] etc. If they don't contain the answer, say so and answer "
             "from general knowledge.\n\n" + blocks)
