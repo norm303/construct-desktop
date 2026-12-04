@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import DATA, ROOT, brain, load_config, rag, voice, web
+from . import DATA, ROOT, brain, load_config, rag, remote, voice, web
 from .ollama import Ollama
 from .router import is_medical, route
 from .store import Store
@@ -585,6 +585,44 @@ async def title_work(wid, task):
 async def work_delete(wid: str):
     store.delete_work(wid)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- remote control
+# A phone drives the Work session of a Construct desktop app (see remote.py).
+@app.post("/api/remote/poll")
+async def remote_poll(req: Request):
+    body = await req.json()
+    if not body.get("device"):
+        raise HTTPException(400, "device missing")
+    return await remote.poll(body)
+
+
+@app.post("/api/remote/events")
+async def remote_events(req: Request):
+    body = await req.json()
+    if not body.get("device"):
+        raise HTTPException(400, "device missing")
+    return remote.push(body)
+
+
+@app.get("/api/remote/devices")
+async def remote_devices():
+    return sorted((d.public() for d in remote.devices.values() if d.public()["online"]),
+                  key=lambda d: d["name"].lower())
+
+
+@app.post("/api/remote/command/{did}")
+async def remote_command(did: str, req: Request):
+    r = remote.command(did, await req.json())
+    if r.get("error"):
+        raise HTTPException(409, r["error"])
+    return r
+
+
+@app.get("/api/remote/stream/{did}")
+async def remote_stream(did: str, req: Request, after: int = 0):
+    return StreamingResponse(remote.stream(did, after, req.is_disconnected), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/voices")

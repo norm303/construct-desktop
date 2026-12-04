@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("constructDesktop", {
     approve: (id, answer) => ipcRenderer.invoke("agent:approve", id, answer),
     onEvent: cb => ipcRenderer.on("agent:event", (_e, ev) => cb(ev)),
   },
+  remote: { publish: log => ipcRenderer.invoke("remote:publish", log) },
   updates: {
     onStatus: cb => ipcRenderer.on("update:status", (_e, s) => cb(s)),
     install: () => ipcRenderer.invoke("update:install"),

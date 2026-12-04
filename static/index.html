@@ -32,6 +32,7 @@
     <button id="toggleSide" class="icon-btn" title="Toggle sidebar">☰</button>
     <div id="modeSwitch" class="mode" hidden><button type="button" data-mode="chat" class="on">Chat</button><button type="button" data-mode="work">Work</button></div>
     <button id="workFolder" class="folder-chip" type="button" hidden></button>
+    <button id="workTarget" class="folder-chip" type="button" hidden>🛰 Remote</button>
     <div class="model-picker">
       <select id="modelSelect" title="Model"></select>
     </div>
@@ -97,6 +98,10 @@
   </form>
 </dialog>
 
+<dialog id="remoteDlg" class="dlg">
+  <div class="dlg-head"><h2>Remote control</h2><button class="icon-btn" data-close>✕</button></div>
+  <div id="remoteBody"></div>
+</dialog>
 <dialog id="prefsDlg">
   <div class="dlg-head"><h2>Preferences &amp; memory</h2><button class="icon-btn" data-close>✕</button></div>
   <div id="prefsBody"></div>
@@ -112,6 +117,7 @@
 <script src="static/webwork.js"></script>
 <script src="static/desktop.js"></script>
 <script src="static/extras.js"></script>
+<script src="static/remote.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

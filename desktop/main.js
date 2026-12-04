@@ -11,8 +11,9 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const SETTINGS = () => path.join(app.getPath("userData"), "settings.json");
 // On the Mac that runs the Construct server, talk to it directly; elsewhere, over the network.
 const DEFAULTS = { serverUrl: process.platform === "darwin" ? "http://127.0.0.1:8800" : "http://norms-macbook-air.tail0fd6df.ts.net:8800", workFolder: app.getPath("documents"), agentModel: "",
-                   hosts: [], knownHosts: {}, secrets: {} };
+                   hosts: [], knownHosts: {}, secrets: {}, remoteControl: false, deviceId: "", deviceName: "" };
 let settings = load();
+if (!settings.deviceId) { settings.deviceId = require("crypto").randomBytes(8).toString("hex"); try { save(); } catch {} }
 let win = null, agent = null;
 const pendingApprovals = new Map();
 
@@ -60,14 +61,16 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
   setupUpdates();
+  remoteRestart();
 });
 app.on("window-all-closed", () => app.quit());
 
 // ---------------------------------------------------------------- settings IPC
-ipcMain.handle("settings:get", () => ({ ...publicSettings(), version: app.getVersion(), platform: process.platform }));
+ipcMain.handle("settings:get", () => ({ ...publicSettings(), version: app.getVersion(), platform: process.platform,
+                                       hostname: require("os").hostname().replace(/\.local$/, "") }));
 ipcMain.handle("settings:apiKey", () => getSecret("apiKey"));
 ipcMain.handle("settings:save", (_e, s) => {
-  const allowed = ["serverUrl", "workFolder", "agentModel"];
+  const allowed = ["serverUrl", "workFolder", "agentModel", "remoteControl", "deviceName"];
   for (const k of allowed) if (k in s) settings[k] = s[k];
   if (s.apiKey !== undefined) setSecret("apiKey", s.apiKey.trim());
   if (Array.isArray(s.hosts)) {
@@ -77,6 +80,7 @@ ipcMain.handle("settings:save", (_e, s) => {
   }
   if (Array.isArray(s.forgetKnownHosts)) for (const id of s.forgetKnownHosts) delete settings.knownHosts[id];
   save();
+  remoteRestart();
   return publicSettings();
 });
 ipcMain.handle("dialog:folder", async () => {
@@ -89,22 +93,30 @@ ipcMain.handle("dialog:file", async () => {
 });
 
 // ---------------------------------------------------------------- agent IPC
-function send(ev) { win?.webContents.send("agent:event", ev); }
+// Agent events go to the window and, with remote control on, to the phone through the server.
+function send(ev) { win?.webContents.send("agent:event", ev); remoteQueue(ev); }
 
 let restoreMessages = null;        // a saved Work session's agent conversation, used by the next run
-ipcMain.handle("agent:reset", () => { agent?.stop(); agent = null; restoreMessages = null; });
-ipcMain.handle("agent:messages", () => agent?.messages || restoreMessages || []);
-ipcMain.handle("agent:load", (_e, msgs) => { agent?.stop(); agent = null; restoreMessages = Array.isArray(msgs) && msgs.length ? msgs : null; });
-ipcMain.handle("agent:stop", () => {
+function resetAgent() { agent?.stop(); agent = null; restoreMessages = null; }
+function stopAgent() {
   agent?.stop();
   for (const [, p] of pendingApprovals) p("no");
   pendingApprovals.clear();
-});
-ipcMain.handle("agent:approve", (_e, id, answer) => {
+}
+function approve(id, answer) {
   const p = pendingApprovals.get(id);
   if (p) { pendingApprovals.delete(id); p(["yes", "no", "all"].includes(answer) ? answer : "no"); }
-});
-ipcMain.handle("agent:run", async (_e, task) => {
+}
+ipcMain.handle("agent:reset", () => { resetAgent(); remoteReset([]); });
+ipcMain.handle("agent:messages", () => agent?.messages || restoreMessages || []);
+ipcMain.handle("agent:load", (_e, msgs) => { agent?.stop(); agent = null; restoreMessages = Array.isArray(msgs) && msgs.length ? msgs : null; });
+ipcMain.handle("agent:stop", stopAgent);
+ipcMain.handle("agent:approve", (_e, id, answer) => approve(id, answer));
+// The window shows a saved session it opened; the phone gets the same view.
+ipcMain.handle("remote:publish", (_e, log) => remoteReset(Array.isArray(log) ? log : []));
+ipcMain.handle("agent:run", (_e, task) => runTask(task, "local"));
+
+function runTask(task, from) {
   if (agent?.abort) return { error: "The agent is already working." };
   const apiKey = getSecret("apiKey") || "";
   const local = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(settings.serverUrl);
@@ -122,9 +134,86 @@ ipcMain.handle("agent:run", async (_e, task) => {
     }) });
   else { agent.tools = tools; agent.model = settings.agentModel || "general"; }
   if (restoreMessages) { agent.messages = restoreMessages; restoreMessages = null; }
+  // The window already shows what was typed there; a task from the phone is shown on both.
+  const turn = { type: "user", text: task, from };
+  if (from === "remote") win?.webContents.send("agent:event", turn);
+  remoteQueue(turn);
   agent.run(task);   // events stream to the window; don't block the IPC call
   return { ok: true };
-});
+}
+
+// ---------------------------------------------------------------- remote control
+// With "Allow remote control" on, the app checks in with the Construct server and waits for
+// commands from the phone (run a task, approve, stop, new session). Every action that needs
+// approval still waits for an Approve, from the phone or here.
+let remoteGen = 0, remoteOut = [], remoteTimer = null, remoteResetNext = false;
+const remoteOn = () => !!settings.remoteControl;
+function remoteHeaders() {
+  const key = getSecret("apiKey");
+  return { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) };
+}
+const remoteUrl = p => settings.serverUrl.replace(/\/$/, "") + p;
+function remoteInfo() {
+  return { device: settings.deviceId, name: settings.deviceName || require("os").hostname().replace(/\.local$/, ""),
+           platform: process.platform, folder: settings.workFolder, busy: !!agent?.abort, version: app.getVersion() };
+}
+function remoteQueue(ev) {
+  if (!remoteOn()) return;
+  remoteOut.push(ev);
+  if (!remoteTimer) remoteTimer = setTimeout(remoteFlush, 250);
+}
+function remoteReset(log) {
+  if (!remoteOn()) return;
+  remoteOut = log.slice(); remoteResetNext = true;
+  clearTimeout(remoteTimer); remoteTimer = setTimeout(remoteFlush, 50);
+}
+async function remoteFlush() {
+  remoteTimer = null;
+  if (!remoteOn() || (!remoteOut.length && !remoteResetNext)) return;
+  const events = remoteOut.splice(0, 500), reset = remoteResetNext;
+  remoteResetNext = false;
+  try {
+    const r = await fetch(remoteUrl("/api/remote/events"), { method: "POST", headers: remoteHeaders(),
+      body: JSON.stringify({ device: settings.deviceId, events, reset, busy: !!agent?.abort }) });
+    if (!r.ok) throw new Error(r.status);
+  } catch {
+    remoteOut = events.concat(remoteOut); remoteResetNext = remoteResetNext || reset;   // try again shortly
+    remoteTimer = setTimeout(remoteFlush, 3000); return;
+  }
+  if (remoteOut.length) remoteTimer = setTimeout(remoteFlush, 50);
+}
+function remoteRestart() {
+  const gen = ++remoteGen;
+  if (!remoteOn()) return;
+  win?.webContents.send("agent:event", { type: "remote_hello" });   // the window re-sends its session
+  let lost = false;
+  (async () => {
+    while (gen === remoteGen) {
+      // After the server was unreachable (restarted), send the session again; it retries until it lands.
+      if (lost) { lost = false; win?.webContents.send("agent:event", { type: "remote_hello" }); }
+      try {
+        const r = await fetch(remoteUrl("/api/remote/poll"), { method: "POST", headers: remoteHeaders(),
+          body: JSON.stringify(remoteInfo()), signal: AbortSignal.timeout(40000) });
+        if (!r.ok) throw new Error(r.status);
+        const { commands } = await r.json();
+        if (gen !== remoteGen) return;
+        for (const c of commands || []) remoteCommand(c);
+      } catch { lost = true; await new Promise(ok => setTimeout(ok, 5000)); }
+    }
+  })();
+}
+function remoteCommand(c) {
+  if (c.type === "run" && c.text) {
+    const r = runTask(String(c.text), "remote");
+    if (r?.error) send({ type: "error", error: r.error });
+  } else if (c.type === "approve") approve(c.id, c.answer);
+  else if (c.type === "stop") stopAgent();
+  else if (c.type === "reset") {
+    if (agent?.abort) return;
+    resetAgent(); remoteReset([]);
+    win?.webContents.send("agent:event", { type: "remote_new" });
+  }
+}
 
 // ---------------------------------------------------------------- auto-updates
 // Mac: download the release zip, unpack it next to the temp files, then on "Restart to update"

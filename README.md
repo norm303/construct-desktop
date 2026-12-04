@@ -130,6 +130,18 @@ locally and stored in `data/construct.db`. Turn on "Use documents" to search the
 Attach, paste or drop a picture into the message box. Auto sends it (and follow-ups in that
 chat) to the vision model. The API accepts OpenAI-style `image_url` parts with data URLs.
 
+## Remote control (phone → desktop app)
+Like Claude's Remote Control: from your phone, watch and drive the Work session running in the
+Construct desktop app on any of your computers.
+1. In the desktop app, open **Settings** and turn on **Allow remote control from your phone**
+   (optionally give the computer a name).
+2. On the phone, open Construct, go to **Work** and tap **🛰 Remote**, then pick the computer.
+
+Tasks run on that computer, in its work folder and with its SSH hosts. Every command or file
+change still waits for an Approve, on the phone or the computer, and Stop and New session work
+from either. Both screens show the same session; the computer saves it. The Construct server
+only relays (`construct/remote.py`); it keeps nothing on disk.
+
 ## Desktop apps (Mac + Windows)
 
 `desktop/` is an Electron app with the same chat UI plus **Work mode**: an agent that reads,

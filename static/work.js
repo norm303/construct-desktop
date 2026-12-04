@@ -23,7 +23,20 @@ function setupWork(backend) {
   $("#modeSwitch").hidden = false;
   $("#modeSwitch").onclick = e => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); };
   $("#workFolder").onclick = async () => { if (await WORK.pickFolder()) { showFolder(); workIntro(); } };
-  WORK.onEvent(onAgentEvent);
+  subscribe(WORK);
+}
+function subscribe(b) { if (!b._subscribed) { b._subscribed = true; b.onEvent(ev => { if (WORK === b) onAgentEvent(ev); }); } }
+
+// Switches where Work runs (this browser, or a desktop app by remote control) and starts a
+// fresh view; a remote backend then replays that computer's session.
+function useBackend(b) {
+  if (WORK === b) return;
+  if (WORK?.detach) WORK.detach();
+  WORK = b; subscribe(b);
+  work = null; workId = null; workLog = []; labeled = false;
+  $("#workThread").innerHTML = ""; setBusy(false);
+  if (state.mode === "work") setMode("work"); else showFolder();
+  if (b.attach) b.attach();
 }
 
 function setMode(mode) {
@@ -31,7 +44,7 @@ function setMode(mode) {
   document.querySelectorAll("#modeSwitch button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
   const w = mode === "work";
   $("#thread").hidden = w; $("#workThread").hidden = !w;
-  $("#workFolder").hidden = !w || !!WORK.unavailable; $(".model-picker").hidden = w;
+  $("#workFolder").hidden = !w || !!WORK.unavailable || !!WORK.remote; $(".model-picker").hidden = w;
   $("#useDocs").closest("label").hidden = w;
   $("#input").placeholder = w ? WORK.placeholder : "Message Construct… (paste or drop pictures too)";
   showFolder();
@@ -42,6 +55,7 @@ function setMode(mode) {
 }
 
 function showFolder() {
+  if (typeof remoteShow === "function") remoteShow(state.mode === "work");
   const f = WORK.folder();
   $("#workFolder").textContent = "📁 " + (f.label || "Choose work folder");
   $("#workFolder").title = f.title || "Choose the folder Construct works in";
@@ -75,6 +89,7 @@ async function loadWorkList() {
 let saveTimer = 0;
 function saveWork(now) {
   clearTimeout(saveTimer);
+  if (WORK.remote) return;          // the computer running the session saves it
   if (!workId || !workLog.length) return;
   saveTimer = setTimeout(async () => {
     const agent = await Promise.resolve(WORK.messages ? WORK.messages() : []).catch(() => []);
@@ -95,6 +110,7 @@ function logEvent(ev) {
 
 async function openWork(id) {
   if (state.busy) return;
+  if (WORK.remote) { alert(`Saved sessions open on the computer itself. Here you see what ${WORK.folder().name} has open now.`); return; }
   const r = await api("/api/work/" + id);
   if (!r.ok) return loadWorkList();
   const w = await r.json();
@@ -113,6 +129,7 @@ async function openWork(id) {
   } finally { replaying = false; setBusy(false); }
   if (w.folder && w.folder !== WORK.folder().label)
     $("#workThread").insertAdjacentHTML("beforeend", `<div class="hint muted" style="text-align:center">This session worked in “${esc(w.folder)}”. New steps use the folder chosen now: ${esc(WORK.folder().label || "none")}.</div>`);
+  WORK.publish?.(workLog);           // a phone watching this computer sees the same session
   loadWorkList(); scrollDown(true);
 }
 
@@ -134,6 +151,12 @@ async function sendWork() {
   if (!text || WORK.unavailable) return;
   $("#workThread").querySelector(".work-empty")?.remove();
   $("#input").value = ""; $("#input").oninput();
+  if (WORK.remote) {                 // the computer echoes the task back, and both screens show it
+    setBusy(true);
+    const r = await WORK.run(text);
+    if (r?.error) { setBusy(false); onAgentEvent({ type: "error", error: r.error }); }
+    return;
+  }
   addUser(text, [], $("#workThread"));
   work = null; labeled = false;
   if (!workId) workId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())).replace(/-/g, "").slice(0, 12);
@@ -152,6 +175,20 @@ function block() {
 function endWork() { if (work) work.finish(); work = null; setBusy(false); }
 
 function onAgentEvent(ev) {
+  switch (ev.type) {               // remote control (see remote.js and the desktop app)
+    case "remote_hello": WORK.publish?.(workLog); return;
+    case "remote_new": newWork(); return;
+    case "device": WORK.onDevice?.(ev); return;
+    case "session":
+      work = null; labeled = false; workLog = []; $("#workThread").innerHTML = ""; workIntro(); return;
+    case "user":
+      $("#workThread").querySelector(".work-empty")?.remove();
+      addUser(ev.text, [], $("#workThread")); work = null; labeled = false;
+      if (!WORK.remote && !workId) workId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())).replace(/-/g, "").slice(0, 12);
+      logEvent(ev);
+      if (!replaying) { setBusy(true); saveWork(true); }
+      scrollDown(); return;
+  }
   logEvent(ev);
   switch (ev.type) {
     case "meta": if (!labeled) { labeled = true; block().meta({ route: ev.route, model: ev.model, reason: "" }); } break;

@@ -344,7 +344,7 @@ document.addEventListener("click", e => {
 });
 
 async function init() {
-  if (DESK) await setupDesktop(); else await setupWebWork();
+  if (DESK) await setupDesktop(); else { await setupWebWork(); await setupRemote(); }
   setupExtras();
   loadStatus(); loadDocs(); setInterval(loadStatus, 15000);
   location.hash.length > 1 ? openConversation(location.hash.slice(1)) : loadConversations().catch(() => {});

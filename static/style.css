@@ -248,3 +248,9 @@ body.no-voice .act-speak { display: none; }
   dialog { width: calc(100vw - 20px); max-width: none; }
   .folder-chip { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* remote control: pick the computer Work runs on */
+.targets { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.targets .target { width: 100%; justify-content: flex-start; text-align: left; gap: 8px; flex-wrap: wrap; padding: 10px 12px; }
+.targets .target.on { outline: 2px solid var(--accent, #6b8afd); }
+.targets .target .muted { font-size: 12px; }

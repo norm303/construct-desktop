@@ -16,6 +16,7 @@ async function setupDesktop() {
     messages: () => DESK.agent.messages ? DESK.agent.messages() : [],
     load: m => DESK.agent.load ? DESK.agent.load(m) : DESK.agent.reset(),
     approve: (id, a) => DESK.agent.approve(id, a), onEvent: cb => DESK.agent.onEvent(cb),
+    publish: log => DESK.remote?.publish(log),
     folder: () => ({ label: desk.workFolder, title: "Work folder: " + desk.workFolder + " (click to change)", root: desk.workFolder }),
     pickFolder: async () => { const f = await DESK.pickFolder(); if (f) desk = await DESK.saveSettings({ workFolder: f }); return !!f; },
     hint: `Construct can read and search files here freely. Running commands, changing files,
@@ -57,6 +58,11 @@ function openSettings() {
       `<option value="${k}" ${(desk.agentModel || state.status?.agent_model) === k ? "selected" : ""}>${ROUTE_LABEL[k] || k} — ${esc(v.name)}</option>`).join("")
       || `<option value="">(connect first)</option>`}</select></label>
     <label class="field">Work folder <span class="row"><input id="sFolder" value="${esc(desk.workFolder)}"><button class="btn ghost" id="sPickFolder" type="button">Browse…</button></span></label>
+    <h3>Remote control</h3>
+    <label class="check"><input type="checkbox" id="sRemote" ${desk.remoteControl ? "checked" : ""}> Allow remote control from your phone</label>
+    <p class="muted">Open Construct on your phone, go to <b>Work</b> and pick this computer to watch, start tasks and Approve
+      steps here. Each command or file change still waits for an Approve.</p>
+    <label class="field">This computer's name <input id="sDevName" value="${esc(desk.deviceName || "")}" placeholder="${esc(desk.hostname || "")}"></label>
     <h3>SSH hosts</h3>
     <p class="muted">Machines the agent may reach. Leave key and password empty to use the SSH agent. Passwords are encrypted by the system keychain.</p>
     <table class="hosts"><tbody>${desk.hosts.map(hostRow).join("")}</tbody></table>
@@ -83,11 +89,12 @@ function openSettings() {
       return h;
     });
     const s = { serverUrl: $("#sUrl").value.trim(), workFolder: $("#sFolder").value.trim(),
-                agentModel: $("#sModel").value, hosts, forgetKnownHosts: forget };
+                agentModel: $("#sModel").value, hosts, forgetKnownHosts: forget,
+                remoteControl: $("#sRemote").checked, deviceName: $("#sDevName").value.trim() };
     if ($("#sKey").value) s.apiKey = $("#sKey").value;
     desk = await DESK.saveSettings(s);
     await applyConnection();
-    DESK.agent.reset();
+    if (!state.busy) DESK.agent.reset();
     dlg.close(); showFolder(); loadStatus(); loadDocs(); loadConversations().catch(() => {});
   };
   dlg.showModal();
