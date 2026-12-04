@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const ROUTE_LABEL = { fast: "Fast", general: "General", code: "Code", reasoning: "Reasoning", large: "Large", "large-alt": "Large 2", bonsai: "Bonsai 27B", vision: "Vision", "code-14b": "Code 14B", deepseek: "DeepSeek R1", hermes: "Hermes 4", ministral: "Ministral 3", custom: "Custom" };
+const ROUTE_LABEL = { fast: "Fast", general: "General", code: "Code", reasoning: "Reasoning", large: "Large", "large-alt": "Large 2", bonsai: "Bonsai 27B", vision: "Vision", "code-14b": "Code 14B", deepseek: "DeepSeek R1", hermes: "Hermes 4", "qwen3.5": "Qwen 3.5", phi4: "Phi-4", llama3: "Llama 3", phi: "Phi-3", tiny: "TinyLlama", codellama: "Code Llama", medical: "MedGemma 2", custom: "Custom" };
 
 const state = { conv: null, status: null, busy: false, abort: null, images: [], mode: "chat" };
 

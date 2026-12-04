@@ -33,7 +33,8 @@
       "name": "gemma4:12b",
       "think": false,
       "vision": true,
-      "description": "Image analysis (Gemma 4 12B)"
+      "description": "Reads images; used automatically when you attach a picture",
+      "auto": false
     },
     "code-14b": {
       "name": "qwen2.5-coder:14b",
@@ -63,35 +64,41 @@
       },
       "description": "Largest model (20B). Loads alone and runs slower; pick it by hand for the hardest questions"
     },
+    "qwen3.5": {
+      "name": "qwen3.5:9b",
+      "think": false,
+      "auto": false,
+      "description": "Qwen 3.5 (9B): newest Qwen, strong at writing, code and tools"
+    },
+    "phi4": {
+      "name": "phi4:14b",
+      "think": false,
+      "auto": false,
+      "description": "Microsoft Phi-4 (14B): careful reasoning, math and analysis"
+    },
     "llama3": {
       "name": "llama3:8b",
       "think": false,
-      "description": "General-purpose model for everyday tasks"
-    },
-    "mixtral": {
-      "name": "mixtral:8x7b",
-      "think": true,
-      "description": "Mixture-of-Experts model for complex reasoning"
+      "description": "General-purpose model for everyday tasks",
+      "auto": false
     },
     "phi": {
       "name": "phi3:3.8b",
       "think": false,
-      "description": "Lightweight model for quick responses"
+      "description": "Lightweight model for quick responses",
+      "auto": false
     },
     "tiny": {
       "name": "tinyllama:1.1b",
       "think": false,
-      "description": "Ultra-lightweight model for simple tasks"
+      "description": "Ultra-lightweight model for simple tasks",
+      "auto": false
     },
-    "guanaco": {
-      "name": "guanaco:6.7b",
-      "think": false,
-      "description": "Chat-tuned model for dialogue and instruction-following"
-    },
-    "code": {
+    "codellama": {
       "name": "codellama:7b",
       "think": false,
-      "description": "Code generation and refactoring (7B version)"
+      "auto": false,
+      "description": "Code Llama 7B: older code model; pick it by hand"
     }
   },
   "embed_model": "nomic-embed-text",
