@@ -1,5 +1,7 @@
-"""Construct's logo: a light-blue open ring ("C") around an isometric cube frame with nodes,
-on a dark circle. Draws every size Construct uses (app icons, menu bar, favicon, web).
+"""Construct's logo. By the user's choice (2026-12-03) Construct uses the Electron atom
+(branding/src/electron-1024.png, from Electron's own app icon) everywhere: app_icon() is that
+icon, and glyph() is its line art alone for the menu bar, shortcut tiles and the web page.
+The original "C ring around a cube" drawing is kept below as draw_mark() / cube_icon().
 
     /opt/anaconda3/bin/python3 branding/logo.py
 """
@@ -44,7 +46,7 @@ def draw_mark(d, S, color, width, node, gap_deg=58, with_nodes=True, cube_scale=
             d.ellipse([x - node, y - node, x + node, y + node], fill=color)
 
 
-def app_icon(size=1024):
+def cube_icon(size=1024):
     S = size * 4
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     pad = S * 0.09
@@ -68,7 +70,7 @@ def app_icon(size=1024):
     return img.resize((size, size), Image.LANCZOS)
 
 
-def glyph(size, color=(0, 0, 0, 255)):
+def cube_glyph(size, color=(0, 0, 0, 255)):
     """The line art alone (transparent background) for small sizes like the menu bar: the
     ring fills the box, the cube is a bit smaller and has no nodes, so it stays crisp."""
     S = size * 8
@@ -79,6 +81,32 @@ def glyph(size, color=(0, 0, 0, 255)):
     off = (B - S) // 2
     img = big.crop((off, off, off + S, off + S))
     return img.resize((size, size), Image.LANCZOS)
+
+
+SOURCE = HERE / "src" / "electron-1024.png"
+
+
+def app_icon(size=1024):
+    return Image.open(SOURCE).convert("RGBA").resize((size, size), Image.LANCZOS)
+
+
+def glyph(size, color=(0, 0, 0, 255)):
+    """The atom's light line art as a one-colour shape (alpha = how bright the line is),
+    cropped so the atom fills the box."""
+    im = Image.open(SOURCE).convert("RGBA")
+    lum = im.convert("L")
+    # lines are near-white cyan, the disc is dark: map brightness 90..200 to 0..255
+    mask = lum.point(lambda v: max(0, min(255, int((v - 90) * 255 / 110))))
+    mask = Image.composite(mask, Image.new("L", im.size, 0), im.getchannel("A"))
+    box = mask.point(lambda v: 255 if v > 40 else 0).getbbox()
+    side = max(box[2] - box[0], box[3] - box[1])
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    sq = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
+    mask = mask.crop(sq).resize((size, size), Image.LANCZOS)
+    out = Image.new("RGBA", (size, size), color[:3] + (0,))
+    solid = Image.new("RGBA", (size, size), color)
+    out.paste(solid, (0, 0), mask.point(lambda v: v * color[3] // 255))
+    return out
 
 
 def svg(color="currentColor"):
@@ -102,5 +130,5 @@ if __name__ == "__main__":
     app_icon(1024).save(out / "icon-1024.png")
     glyph(36).save(out / "menubar@2x.png")        # 18 pt menu bar icon
     glyph(18).save(out / "menubar.png")
-    (out / "mark.svg").write_text(svg())
+    glyph(128, (0, 0, 0, 255)).save(out / "mark-128.png")   # web: used as a CSS mask
     print("wrote", sorted(p.name for p in out.iterdir()))

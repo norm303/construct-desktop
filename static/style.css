@@ -28,9 +28,10 @@ button { cursor: pointer; }
 body.side-hidden #sidebar { margin-left: -260px; }
 .brand { font: 600 19px var(--serif); padding: 4px 8px 14px; }
 .mark { color: var(--accent); display: inline-flex; vertical-align: -3px; }
-.mark-svg { width: 20px; height: 20px; }
+.mark-img { display: inline-block; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url(mark.png) center / contain no-repeat; mask: url(mark.png) center / contain no-repeat; }
 .mark.big { vertical-align: -6px; }
-.mark.big .mark-svg { width: 36px; height: 36px; }
+.mark.big .mark-img { width: 36px; height: 36px; }
 .new-chat { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
   text-align: left; margin-bottom: 14px; }
 .new-chat:hover, .side-btn:hover, #convList a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
