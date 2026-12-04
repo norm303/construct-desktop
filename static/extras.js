@@ -184,6 +184,7 @@ function memRows(list = []) {
 }
 
 async function setupExtras() {
+  setupMic();
   applyTheme(localStorage.theme || "auto");
   $("#themeBtn").onclick = () => {
     const t = THEMES[(THEMES.indexOf(localStorage.theme || "auto") + 1) % 3];
@@ -200,4 +201,68 @@ async function setupExtras() {
     VOICE.list = v.voices || {}; VOICE.available = !!v.available;
   } catch { VOICE.available = false; }
   document.body.classList.toggle("no-voice", !VOICE.available);
+}
+
+// ---------------------------------------------------------------- voice to text
+// Tap the mic, speak, tap again: the recording goes to Construct, where Whisper turns it into
+// text on the Mac, and the words land in the message box to check before sending.
+let mic = null;       // { rec, stream, chunks, timer, t0 }
+
+function micSupported() { return !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder); }
+
+function micIdle(label = "🎤") {
+  const b = $("#micBtn"); b.className = "icon-btn mic"; b.textContent = label;
+  b.title = "Voice to text: tap, speak, tap again";
+}
+
+async function micStart() {
+  if (!micSupported()) {
+    alert(window.isSecureContext ? "This browser can't record audio."
+      : "Voice to text needs a secure (https) address on this device. Until then, use the keyboard's own dictation (the 🎤 on the phone keyboard).");
+    return;
+  }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { alert("Construct wasn't allowed to use the microphone. Allow it in the browser or system settings and try again."); return; }
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(t => MediaRecorder.isTypeSupported?.(t)) || "";
+  const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  mic = { rec, stream, chunks: [], t0: Date.now() };
+  rec.ondataavailable = e => e.data.size && mic?.chunks.push(e.data);
+  rec.onstop = micSend;
+  rec.start(500);
+  const b = $("#micBtn"); b.className = "icon-btn mic rec"; b.title = "Tap to stop and turn it into text";
+  const tick = () => { const s = Math.floor((Date.now() - mic.t0) / 1000); b.textContent = `■ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  tick(); mic.timer = setInterval(() => { tick(); if (Date.now() - mic.t0 > 5 * 60 * 1000) micStop(); }, 500);
+}
+
+function micStop() {
+  if (!mic) return;
+  clearInterval(mic.timer);
+  mic.stream.getTracks().forEach(t => t.stop());
+  if (mic.rec.state !== "inactive") mic.rec.stop();
+}
+
+async function micSend() {
+  const { chunks, rec } = mic; mic = null;
+  const b = $("#micBtn"); b.className = "icon-btn mic busy"; b.textContent = "…"; b.title = "Turning speech into text…";
+  try {
+    const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+    if (blob.size < 1000) return;
+    const fd = new FormData();
+    fd.append("file", blob, "speech." + (blob.type.includes("mp4") ? "m4a" : "webm"));
+    const r = await api("/api/stt", { method: "POST", body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(d.detail || "Voice to text failed."); return; }
+    if (d.text) {
+      const box = $("#input"), cur = box.value;
+      box.value = cur + (cur && !/\s$/.test(cur) ? " " : "") + d.text;
+      box.oninput?.(); box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+  } finally { micIdle(); }
+}
+
+function setupMic() {
+  const b = $("#micBtn"); if (!b) return;
+  b.onclick = () => mic ? micStop() : micStart();
 }

@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import DATA, ROOT, brain, load_config, rag, remote, voice, web
+from . import DATA, ROOT, brain, load_config, rag, remote, stt, voice, web
 from .ollama import Ollama
 from .router import is_medical, route
 from .store import Store
@@ -623,6 +623,20 @@ async def remote_command(did: str, req: Request):
 async def remote_stream(did: str, req: Request, after: int = 0):
     return StreamingResponse(remote.stream(did, after, req.is_disconnected), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/stt")
+async def speech_to_text(file: UploadFile, language: str = ""):
+    """Voice to text for the mic button: the recording in, its words out."""
+    if not stt.available():
+        raise HTTPException(503, "The speech model isn't installed (data/whisper/small).")
+    data = await file.read()
+    if len(data) > 25 * 1024 * 1024:
+        raise HTTPException(413, "That recording is too long.")
+    try:
+        return await stt.transcribe(data, language[:5] or None)
+    except Exception as e:
+        raise HTTPException(400, f"Couldn't read that recording: {str(e)[:120]}")
 
 
 @app.get("/api/voices")

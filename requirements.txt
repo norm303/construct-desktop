@@ -9,3 +9,4 @@ kokoro-onnx>=0.4
 soundfile>=0.12
 ddgs>=9.0
 trafilatura>=2.0
+faster-whisper>=1.2

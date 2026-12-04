@@ -78,6 +78,12 @@ model), searches DuckDuckGo, reads the top pages on the Mac and gives them to th
 cites them as numbered links. Only the search words go to DuckDuckGo; the pages are fetched by
 the Mac. Code: `construct/web.py`.
 
+## Voice to text
+The 🎤 in the message box: tap, speak, tap again. Whisper ("small", in `data/whisper/small`)
+turns the recording into text on the Mac's CPU, offline, and the words land in the box to
+check before sending. Phones need the https address for the microphone. The model selector
+sits in the message box beside it.
+
 ## Read aloud
 Every reply has **🔊 Read aloud**. The voice is Kokoro (`data/voice`, about 350 MB, downloaded
 by `setup.sh`), a natural-sounding voice model that runs on the Mac's CPU at about 4× real time.

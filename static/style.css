@@ -254,3 +254,22 @@ body.no-voice .act-speak { display: none; }
 .targets .target { width: 100%; justify-content: flex-start; text-align: left; gap: 8px; flex-wrap: wrap; padding: 10px 12px; }
 .targets .target.on { outline: 2px solid var(--accent, #6b8afd); }
 .targets .target .muted { font-size: 12px; }
+
+/* model selector inside the message box, beside voice and send */
+.composer-row .model-picker { min-width: 0; flex: 0 1 auto; }
+.composer-row .model-picker select { max-width: 220px; text-overflow: ellipsis; font-size: 13px;
+  color: var(--muted, inherit); padding: 4px 6px; }
+.composer-row .toggle span { white-space: nowrap; }
+/* voice to text */
+.mic { font-size: 16px; }
+.mic.rec { background: #d9534f; color: #fff; border-radius: 999px; padding: 0 10px; width: auto;
+  font-size: 13px; font-variant-numeric: tabular-nums; animation: micpulse 1.4s ease-in-out infinite; }
+.mic.busy { opacity: .6; pointer-events: none; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(217, 83, 79, .25); } }
+@media (max-width: 600px) {
+  .composer-row { flex-wrap: wrap; row-gap: 6px; }
+  .composer-row .spacer { display: none; }
+  .composer-row .model-picker { flex: 1 1 auto; }
+  .composer-row .model-picker select { max-width: 60vw; }
+  .composer-row .toggle span { font-size: 12px; }
+}

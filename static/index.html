@@ -33,9 +33,6 @@
     <div id="modeSwitch" class="mode" hidden><button type="button" data-mode="chat" class="on">Chat</button><button type="button" data-mode="work">Work</button></div>
     <button id="workFolder" class="folder-chip" type="button" hidden></button>
     <button id="workTarget" class="folder-chip" type="button" hidden>🛰 Remote</button>
-    <div class="model-picker">
-      <select id="modelSelect" title="Model"></select>
-    </div>
     <div id="loaded" class="loaded"></div>
     <button id="themeBtn" class="icon-btn theme-btn" type="button">◐</button>
   </header>
@@ -67,6 +64,10 @@
           <input type="checkbox" id="useWeb"><span>🌐 Web</span>
         </label>
         <div class="spacer"></div>
+        <div class="model-picker">
+          <select id="modelSelect" title="Model"></select>
+        </div>
+        <button type="button" id="micBtn" class="icon-btn mic" title="Voice to text: tap, speak, tap again">🎤</button>
         <button type="submit" id="send" class="send" title="Send (Enter)">↑</button>
       </div>
     </form>

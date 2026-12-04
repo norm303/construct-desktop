@@ -78,7 +78,10 @@
         }
       ],
       "category": "public.app-category.developer-tools",
-      "artifactName": "Construct-${version}-${arch}.${ext}"
+      "artifactName": "Construct-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Construct uses the microphone for voice to text in the message box."
+      }
     }
   }
 }
