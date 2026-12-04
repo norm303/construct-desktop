@@ -159,7 +159,9 @@ function addAssistant(container = $("#thread")) {
           let host = ""; try { host = new URL(w.url).hostname.replace(/^www\./, ""); } catch {}
           return `<a href="${esc(w.url)}" target="_blank" rel="noopener"><b>${i + 1}</b> ${esc(w.title || host)} <span>${esc(host)}</span></a>`;
         }).join("");
-      } else if (m.searched) d.querySelector(".web-sources").innerHTML = `<div class="ws-label">🌐 The web search found nothing usable.</div>`;
+      } else if (m.searched) d.querySelector(".web-sources").innerHTML = `<div class="ws-label">🌐 ${m.offline
+        ? "No internet connection, so no web search. This answer is from the model alone."
+        : "The web search found nothing usable."}</div>`;
       const src = m.sources || [];
       if (src.length) d.querySelector(".sources").innerHTML = "Sources: " +
         [...new Set(src.map(s => s.doc || s))].map(n => `<span>${esc(n)}</span>`).join("");

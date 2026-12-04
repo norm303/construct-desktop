@@ -347,7 +347,7 @@ async def chat(req: Request):
                 body.get("use_docs", False), body.get("doc_ids"),
                 keep_images=bool(config["models"].get(key, {}).get("vision")) or key == "custom",
                 use_brain=bool(body.get("brain")) and bool(store.setting("brain_folder", "")))
-            web_hits = []
+            web_hits, offline = [], False
             if body.get("web"):
                 yield sse({"type": "status", "conv_id": cid, "text": "Searching the web…"})
                 big = config["models"].get(key, {}).get("exclusive")
@@ -357,9 +357,12 @@ async def chat(req: Request):
                 web_hits = await web.search(q, chars_per_page=1000 if big else 1500)
                 if web_hits:
                     msgs.insert(1, {"role": "system", "content": web.context_message(web_hits)})
+                elif not await web.online():
+                    offline = True
+                    msgs.insert(1, {"role": "system", "content": web.OFFLINE_NOTE})
             web_links = [{"title": h["title"], "url": h["url"]} for h in web_hits]
             yield sse({"type": "meta", "conv_id": cid, "route": key, "model": model, "reason": why,
-                       "web": web_links, "searched": bool(body.get("web")),
+                       "web": web_links, "searched": bool(body.get("web")), "offline": offline,
                        "sources": [{"doc": s["doc"], "score": round(s["score"], 3),
                                     "text": s["text"][:300]} for s in sources]})
             opts = await prepare(key, model)

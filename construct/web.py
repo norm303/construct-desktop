@@ -44,6 +44,25 @@ async def search(query: str, n: int = 5, chars_per_page: int = 1500) -> list[dic
     return [h for h in hits if h["text"]]
 
 
+def _online() -> bool:
+    import socket
+    try:
+        socket.create_connection(("duckduckgo.com", 443), timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+
+async def online() -> bool:
+    """Whether the Mac can reach the internet (checked when a search comes back empty)."""
+    return await asyncio.to_thread(_online)
+
+
+OFFLINE_NOTE = ("The web search couldn't run: this Mac has no internet connection right now. "
+                "Say so in one short sentence, then answer from what you know and note that it "
+                "may be out of date.")
+
+
 def context_message(results: list[dict]) -> str:
     today = datetime.date.today().strftime("%A, %B %-d, %Y")
     parts = [f"[{i}] {r['title']} ({r['url']})\n{r['text']}" for i, r in enumerate(results, 1)]
