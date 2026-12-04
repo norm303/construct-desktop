@@ -14,8 +14,8 @@ Ollama, with automatic routing and document search. Tuned for an M3 MacBook with
 Then open http://127.0.0.1:8800. Run `sudo ./gpu-limit.sh` once so the GPU may use 13 GB at
 every boot (gpt-oss:20b needs it; plain `sudo sysctl` resets on restart).
 
-**Construct Toolbar** puts a ◆ icon in the Mac's menu bar (top right): filled when Construct is
-running, half-filled while it's busy or the models are down, outlined when stopped. Its menu
+**Construct Toolbar** puts Construct's icon in the Mac's menu bar (top right): solid when Construct is
+running, dimmer while it's busy or the models are down, faint when stopped. Its menu
 shows CPU, memory and loaded models, and has Open, Start, Stop, Restart and Status. "Hide this
 icon" quits only the icon (Construct keeps running); open Construct Toolbar from Applications to
 bring it back. It opens at login (`toolbar/build.sh nologin` turns that off). Rebuild it with

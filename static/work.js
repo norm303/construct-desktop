@@ -47,7 +47,7 @@ function workIntro() {
   const note = WORK.unavailable ? `<div class="hint warn">${WORK.unavailable}</div>`
     : !WORK.folder().label ? `<div class="hint"><button class="btn primary" type="button" id="introPick">Choose a folder</button></div>` : "";
   $("#workThread").innerHTML = `<div class="empty work-empty">
-    <div class="hello"><span class="mark big">◆</span> Work mode</div>
+    <div class="hello"><span class="mark big">${document.querySelector(".brand .mark").innerHTML}</span> Work mode</div>
     <div class="hint">${WORK.hint}</div>${note}</div>`;
   $("#introPick")?.addEventListener("click", () => $("#workFolder").click());
 }

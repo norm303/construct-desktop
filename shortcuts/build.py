@@ -6,6 +6,7 @@ Open, Start, Stop, Restart and Status. Output: shortcuts/dist/*.app (drag them a
 import math
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "branding"))
+import logo   # Construct's icon
 DIST = HERE / "dist"
 AUTOSTART = ROOT / "autostart.sh"
 
@@ -99,13 +102,12 @@ def draw_icon(glyph, top, bottom, size=1024):
     d = ImageDraw.Draw(img)
     W = (255, 255, 255, 255)
     cx, cy = S / 2, S * 0.53
-    if glyph == "mark":                # the app icon: one big Construct diamond
-        m = S * 0.24
-        d.polygon([(cx, cy - m * 1.1), (cx + m, cy - S * 0.03), (cx, cy + m * 0.9), (cx - m, cy - S * 0.03)], fill=W)
-        return img.resize((size, size), Image.LANCZOS)
-    # Construct's diamond mark, top-left
-    m, mx, my = S * 0.055, pad + S * 0.13, pad + S * 0.13
-    d.polygon([(mx, my - m), (mx + m, my), (mx, my + m), (mx - m, my)], fill=(255, 255, 255, 230))
+    if glyph == "mark":                # the app icon: Construct's own
+        return logo.app_icon(size)
+    # Construct's mark, small, top-left
+    m = int(S * 0.15)
+    img.alpha_composite(logo.glyph(m, (255, 255, 255, 235)), (int(pad + S * 0.05), int(pad + S * 0.05)))
+    d = ImageDraw.Draw(img)
     u = S * 0.2                        # glyph scale
     if glyph == "play":
         d.polygon([(cx - u * 0.75, cy - u), (cx + u * 1.05, cy), (cx - u * 0.75, cy + u)], fill=W)

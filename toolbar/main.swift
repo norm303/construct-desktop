@@ -1,4 +1,4 @@
-// Construct Toolbar: a diamond icon in the Mac's menu bar. Its menu shows whether Construct
+// Construct Toolbar: Construct's icon in the Mac's menu bar. Its menu shows whether Construct
 // is up and opens, starts, stops and restarts it, and shows its status.
 // Built by toolbar/build.sh.
 import AppKit
@@ -47,28 +47,16 @@ func fetchStatus(_ done: @escaping (Status) -> Void) {
 }
 
 // ---------------------------------------------------------------- menu bar icon
-// A diamond like Construct's logo: filled when running, outlined when stopped, half when
-// busy or when the models are down. Template image, so it follows light/dark menu bars.
-func diamond(_ style: String) -> NSImage {
-    let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
-        let p = NSBezierPath()
-        p.move(to: NSPoint(x: 9, y: 16)); p.line(to: NSPoint(x: 16, y: 9))
-        p.line(to: NSPoint(x: 9, y: 2)); p.line(to: NSPoint(x: 2, y: 9)); p.close()
-        NSColor.black.set()
-        switch style {
-        case "on": p.fill()
-        case "half":
-            p.lineWidth = 1.6; p.stroke()
-            let lower = NSBezierPath()
-            lower.move(to: NSPoint(x: 2, y: 9)); lower.line(to: NSPoint(x: 16, y: 9))
-            lower.line(to: NSPoint(x: 9, y: 2)); lower.close(); lower.fill()
-        default: p.lineWidth = 1.6; p.stroke()
-        }
-        return true
-    }
+// Construct's icon as a template image (follows light/dark menu bars): solid when running,
+// dimmer while busy or when the models are down, faint when stopped.
+let menuIcon: NSImage = {
+    let img = NSImage(named: "menubar") ?? NSImage(systemSymbolName: "cube", accessibilityDescription: "Construct")!
+    img.size = NSSize(width: 18, height: 18)
     img.isTemplate = true
     return img
-}
+}()
+
+func diamond(_ style: String) -> NSImage { menuIcon }   // kept for the snapshot hook below
 
 // ---------------------------------------------------------------- the menu
 final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -103,7 +91,8 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
         item.menu = menu
-        item.button?.image = diamond("off")
+        item.button?.image = menuIcon
+        item.button?.alphaValue = 0.35
         item.button?.toolTip = "Construct"
 
         refresh()
@@ -150,7 +139,7 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if status.up && status.ollama { color = .systemGreen; text = "Construct is running"; icon = "on" }
         else if status.up { color = .systemOrange; text = "Construct is up, models are down"; icon = "half" }
         else { color = .systemRed; text = "Construct is stopped"; icon = "off" }
-        item.button?.image = diamond(icon)
+        item.button?.alphaValue = ["on": 1.0, "half": 0.6][icon] ?? 0.35
         header.attributedTitle = dot(color, text)
         var lines: [String] = []
         if status.up, let c = status.cpu, let r = status.ram { lines.append(String(format: "CPU %.0f%%  ·  Memory %d%%", c, r)) }
@@ -199,7 +188,7 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func stop() {
         let a = NSAlert()
         a.messageText = "Stop Construct and its models?"
-        a.informativeText = "It stays off, even after a restart, until you choose Start in the ◆ menu."
+        a.informativeText = "It stays off, even after a restart, until you choose Start in the Construct menu (menu bar)."
         a.addButton(withTitle: "Stop"); a.addButton(withTitle: "Cancel")
         a.alertStyle = .warning
         NSApp.activate(ignoringOtherApps: true)
@@ -210,7 +199,7 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func restart() {
         let cmd = "launchctl kickstart -k gui/$(id -u)/local.construct.ollama && launchctl kickstart -k gui/$(id -u)/local.construct.server"
         run("Restarting…", cmd, expectUp: true) { code, _ in
-            if code != 0 { self.alert("Construct isn't set to run in the background", "Choose Start in the ◆ menu first.") }
+            if code != 0 { self.alert("Construct isn't set to run in the background", "Choose Start in the Construct menu (menu bar) first.") }
         }
     }
 
@@ -218,7 +207,7 @@ final class Bar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fetchStatus { s in
             self.status = s; self.paint()
             var lines: [String] = []
-            if !s.up { lines = ["Construct is not running.", "", "Choose Start in the ◆ menu to start it."] }
+            if !s.up { lines = ["Construct is not running.", "", "Choose Start in the Construct menu (menu bar) to start it."] }
             else {
                 lines.append("Ollama (models): " + (s.ollama ? "running" : "NOT running"))
                 lines.append("Models loaded: " + (s.loaded.isEmpty ? "none" : s.loaded.joined(separator: ", ")))

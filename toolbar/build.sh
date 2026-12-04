@@ -13,11 +13,14 @@ fi
 APP="dist/Construct Toolbar.app"
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -o "$APP/Contents/MacOS/ConstructToolbar" main.swift -framework AppKit
+/opt/anaconda3/bin/python3 ../branding/logo.py >/dev/null      # Construct's icon, every size
 /opt/anaconda3/bin/python3 - <<'PY'
 import sys; sys.path.insert(0, "../shortcuts")
-from build import draw_icon, make_icns
-make_icns(draw_icon("mark", "#2f6fdb", "#1d4fb0"), "dist/Construct Toolbar.app/Contents/Resources/AppIcon.icns")
+from PIL import Image
+from build import make_icns
+make_icns(Image.open("../branding/out/icon-1024.png"), "dist/Construct Toolbar.app/Contents/Resources/AppIcon.icns")
 PY
+cp ../branding/out/menubar.png ../branding/out/menubar@2x.png "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
